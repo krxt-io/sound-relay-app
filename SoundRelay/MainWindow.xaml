@@ -1,0 +1,223 @@
+<Window x:Class="SoundRelay.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Sound Relay" Width="720" Height="700" MinWidth="510" MinHeight="480"
+        WindowStartupLocation="CenterScreen" Background="#F5F7F4" Foreground="#182A23"
+        FontFamily="Segoe UI" FontSize="14" UseLayoutRounding="True">
+    <Window.Resources>
+        <SolidColorBrush x:Key="Ink" Color="#182A23"/>
+        <SolidColorBrush x:Key="Muted" Color="#52645B"/>
+        <SolidColorBrush x:Key="Line" Color="#DDE6DF"/>
+        <SolidColorBrush x:Key="Accent" Color="#17543D"/>
+        <SolidColorBrush x:Key="SoftAccent" Color="#E9F2EB"/>
+        <Style x:Key="Section" TargetType="TextBlock">
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontSize" Value="16"/>
+        </Style>
+        <Style x:Key="Action" TargetType="Button">
+            <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="15,10"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Surface" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="8" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Surface" Property="Opacity" Value="0.84"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Surface" Property="Opacity" Value="0.7"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Surface" Property="BorderBrush" Value="#4BAA79"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Surface" Property="Opacity" Value="0.43"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="PrimaryAction" TargetType="Button" BasedOn="{StaticResource Action}">
+            <Setter Property="Background" Value="{StaticResource Accent}"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="BorderBrush" Value="{StaticResource Accent}"/>
+            <Setter Property="Padding" Value="20,12"/>
+            <Setter Property="MinWidth" Value="136"/>
+        </Style>
+        <Style x:Key="DeviceToggle" TargetType="CheckBox">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <Border x:Name="Tile" Background="White" BorderBrush="{StaticResource Line}"
+                                BorderThickness="1" CornerRadius="9" Padding="13,11" MinHeight="55">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="34"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="22"/>
+                                </Grid.ColumnDefinitions>
+                                <Path Data="M2,12 L2,9 C2,4.5 5,2 9,2 C13,2 16,4.5 16,9 L16,12 M2,9 L5,9 L5,15 L3,15 Q2,15 2,14 Z M16,9 L13,9 L13,15 L15,15 Q16,15 16,14 Z"
+                                      Stroke="{StaticResource Muted}" StrokeThickness="1.35" StrokeLineJoin="Round"
+                                      VerticalAlignment="Center" HorizontalAlignment="Left" Margin="3,0,0,0"/>
+                                <ContentPresenter Grid.Column="1" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                <Border x:Name="Mark" Grid.Column="2" Width="19" Height="19" CornerRadius="4"
+                                        BorderThickness="1" BorderBrush="#82968B" VerticalAlignment="Center">
+                                    <Path x:Name="Tick" Data="M0,4 L3.2,7.2 L9,1" Stroke="White" StrokeThickness="1.7"
+                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                          HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
+                                </Border>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Tile" Property="Background" Value="#F2F7F3"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Tile" Property="Background" Value="{StaticResource SoftAccent}"/>
+                                <Setter TargetName="Tile" Property="BorderBrush" Value="#8CB79D"/>
+                                <Setter TargetName="Mark" Property="Background" Value="{StaticResource Accent}"/>
+                                <Setter TargetName="Mark" Property="BorderBrush" Value="{StaticResource Accent}"/>
+                                <Setter TargetName="Tick" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Tile" Property="BorderBrush" Value="{StaticResource Accent}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Tile" Property="Opacity" Value="0.75"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Grid Background="{Binding Background, RelativeSource={RelativeSource AncestorType=Window}}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <Grid Margin="32,27,32,19">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Border Width="43" Height="43" Background="{StaticResource Accent}" CornerRadius="13" VerticalAlignment="Top">
+                    <Path Data="M0,8 L0,13 M5,4 L5,17 M10,0 L10,21 M15,5 L15,16 M20,8 L20,13"
+                          Stroke="#F5FFF8" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                          HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+                <TextBlock Text="Sound Relay" FontSize="24" FontWeight="SemiBold" Margin="12,0,0,2" VerticalAlignment="Center"/>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button Content="Bluetooth" Style="{StaticResource Action}" Click="OpenSettings"
+                        Tag="ms-settings:bluetooth" ToolTip="Pair earbuds in Windows Bluetooth settings" Margin="0,0,7,0"/>
+                <Button Content="Windows Sound" Style="{StaticResource Action}" Click="OpenSettings"
+                        Tag="ms-settings:sound" ToolTip="Choose the default output in Windows Sound settings"/>
+            </StackPanel>
+        </Grid>
+
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="32,2,32,20">
+                <TextBlock Text="Share your PC audio" FontSize="30" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level1"/>
+                <TextBlock Text="Play the same sound through headphones, earbuds and speakers."
+                           Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,24"/>
+
+                <TextBlock Text="Audio source" Style="{StaticResource Section}" Margin="0,0,0,8" AutomationProperties.HeadingLevel="Level2"/>
+                <Border BorderBrush="{StaticResource Line}" BorderThickness="1" Background="White"
+                        CornerRadius="11" Padding="14,12">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="38"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Border Width="30" Height="30" CornerRadius="7" Background="{StaticResource SoftAccent}"
+                                HorizontalAlignment="Left" VerticalAlignment="Center">
+                            <Path Data="M0,5 L3,5 L7,2 L7,14 L3,11 L0,11 Z M10,5 Q14,8 10,11 M13,2 Q20,8 13,14"
+                                  Stroke="{StaticResource Accent}" StrokeThickness="1.3" StrokeLineJoin="Round"
+                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                  HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ComboBox x:Name="SourcePicker" Grid.Column="1" DisplayMemberPath="Label" MinHeight="34"
+                                  Padding="9,5" FontWeight="SemiBold" BorderBrush="{StaticResource Line}"
+                                  Foreground="{StaticResource Ink}" VerticalContentAlignment="Center"
+                                  IsSynchronizedWithCurrentItem="False" SelectionChanged="SelectSource"
+                                  AutomationProperties.Name="Playback source">
+                            <ComboBox.ItemContainerStyle>
+                                <Style TargetType="ComboBoxItem">
+                                    <Setter Property="AutomationProperties.Name" Value="{Binding Label}"/>
+                                </Style>
+                            </ComboBox.ItemContainerStyle>
+                        </ComboBox>
+                    </Grid>
+                </Border>
+                <TextBlock x:Name="SourceHint" Margin="1,6,0,0" Foreground="{StaticResource Muted}"
+                           FontSize="13" TextWrapping="Wrap"/>
+
+                <Grid Margin="0,24,0,9">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="Additional outputs" Style="{StaticResource Section}" AutomationProperties.HeadingLevel="Level2"/>
+                        <TextBlock x:Name="OutputHint" Text="Select the devices you want to listen on."
+                                   TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="13" Margin="0,3,8,0"/>
+                    </StackPanel>
+                    <Button x:Name="RefreshButton" Grid.Column="1" Content="Refresh" Style="{StaticResource Action}"
+                            Click="RefreshClicked" VerticalAlignment="Center"/>
+                </Grid>
+                <ItemsControl x:Name="OutputList">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <CheckBox Style="{StaticResource DeviceToggle}" AutomationProperties.Name="{Binding Name}"
+                                      AutomationProperties.AutomationId="OutputDevice" IsChecked="{Binding Selected, Mode=OneWay}"
+                                      Checked="SelectionChanged" Unchecked="SelectionChanged" Margin="0,0,0,6">
+                                <TextBlock Text="{Binding Name}" TextWrapping="Wrap"/>
+                            </CheckBox>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Border x:Name="EmptyCard" Padding="15" CornerRadius="9" Background="White"
+                        BorderThickness="1" BorderBrush="{StaticResource Line}" Visibility="Collapsed">
+                    <TextBlock Text="No additional playback devices. Connect earbuds in Windows Bluetooth settings or plug in a wired device."
+                               Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
+                </Border>
+                <TextBlock x:Name="StatusDetail" Margin="0,9,0,0" Foreground="#8C3C21" TextWrapping="Wrap"
+                           AutomationProperties.LiveSetting="Polite" Visibility="Collapsed"/>
+            </StackPanel>
+        </ScrollViewer>
+
+        <Border Grid.Row="2" Background="White" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0">
+            <Grid Margin="32,14,32,15">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
+                    <Ellipse x:Name="StateDot" Width="8" Height="8" Fill="#87978E" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="StateLabel" Text="Choose an output" Margin="8,0,0,0" VerticalAlignment="Center"
+                               Foreground="{StaticResource Muted}" AutomationProperties.LiveSetting="Polite"/>
+                </StackPanel>
+                <Button x:Name="ShareButton" Grid.Column="1" Content="Start sharing" Style="{StaticResource PrimaryAction}"
+                        Click="ToggleSharing" IsEnabled="False"/>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

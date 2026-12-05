@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="SoundRelay.Tests/SoundRelay.Tests.csproj" />
+  <Project Path="SoundRelay/SoundRelay.csproj" />
+</Solution>
