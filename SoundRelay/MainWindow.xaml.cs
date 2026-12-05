@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
@@ -19,6 +20,7 @@ public partial class MainWindow : Window
     private AudioSnapshot? snapshot;
     private AudioDevice? pinnedSource;
     private IDisposable? session;
+    private CancellationTokenSource? openingOnline;
     private bool busy, closing;
     private int generation;
     private string? detail, startupInterruption;
@@ -79,7 +81,8 @@ public partial class MainWindow : Window
         {
             RefreshSourceChoices();
             bool lostOutput = RefreshOutputChoices();
-            if (session is not null && !busy && (previousSource?.Id != CurrentSource?.Id || lostOutput))
+            if (session is not null && !busy &&
+                (previousSource?.Id != CurrentSource?.Id || (session is not OnlineShare && lostOutput)))
             {
                 await StopSharing("A playback device changed. Check your selections and start again.");
                 return;
@@ -140,8 +143,21 @@ public partial class MainWindow : Window
         }
     }
 
+    private void ChangeShareMode(object sender, RoutedEventArgs e)
+    {
+        if (!IsLoaded) return;
+        detail = null;
+        UpdateControls();
+    }
+
     private async void ToggleSharing(object sender, RoutedEventArgs e)
     {
+        if (openingOnline is not null)
+        {
+            openingOnline.Cancel();
+            UpdateControls();
+            return;
+        }
         if (busy) return;
         if (session is not null)
         {
@@ -149,24 +165,38 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (snapshot is null || CurrentSource is not AudioDevice source || selected.Count == 0) return;
-        var outputs = snapshot.Devices.Where(device => selected.Contains(device.Id) && device.Id != source.Id).ToArray();
-        if (outputs.Length == 0) return;
+        if (snapshot is null || CurrentSource is not AudioDevice source) return;
+        bool online = InternetMode.IsChecked == true;
+        var outputs = online ? [] : snapshot.Devices.Where(device => selected.Contains(device.Id) && device.Id != source.Id).ToArray();
+        if (!online && outputs.Length == 0) return;
 
         detail = null;
         startupInterruption = null;
         busy = true;
         int attempt = ++generation;
+        using var opening = online ? new CancellationTokenSource() : null;
+        openingOnline = opening;
         UpdateControls();
+        void Interrupted(string message) => Dispatcher.BeginInvoke(() => AudioInterrupted(attempt, message));
         try
         {
-            session = await Task.Run(() => audio.Start(source, outputs, message =>
-                Dispatcher.BeginInvoke(() => AudioInterrupted(attempt, message))));
+            session = online
+                ? await Task.Run(() => OnlineShare.StartAsync(audio, source, Interrupted, opening!.Token))
+                : await Task.Run(() => audio.Start(source, outputs, Interrupted));
         }
+        catch (OperationCanceledException) when (opening?.IsCancellationRequested == true) { }
         catch (Exception ex)
         {
             Trace.TraceWarning(ex.ToString());
             detail = ex.Message;
+        }
+        finally
+        {
+            openingOnline = null;
+        }
+
+        if (session is null)
+        {
             FinishTransition();
             return;
         }
@@ -174,7 +204,7 @@ public partial class MainWindow : Window
         string? failure = startupInterruption;
         if (CurrentSource?.Id != source.Id || outputs.Any(output => !selected.Contains(output.Id)))
             failure ??= "A playback device changed. Check your selections and start again.";
-        if (failure is not null)
+        if (failure is not null || opening?.IsCancellationRequested == true)
             await StopSharing(failure);
         else
             FinishTransition();
@@ -229,12 +259,19 @@ public partial class MainWindow : Window
     private void UpdateControls()
     {
         bool sharing = session is not null;
+        bool onlineMode = InternetMode.IsChecked == true;
+        var onlineShare = session as OnlineShare;
         var source = CurrentSource;
+        ShareModes.IsEnabled = !busy && !sharing;
+        InternetPanel.Visibility = onlineMode ? Visibility.Visible : Visibility.Collapsed;
+        LocalOutputsPanel.Visibility = onlineMode ? Visibility.Collapsed : Visibility.Visible;
         SourcePicker.IsEnabled = !busy && !sharing && snapshot?.Devices.Count > 0;
         OutputList.IsEnabled = !busy && !sharing;
         RefreshButton.IsEnabled = !busy;
-        ShareButton.IsEnabled = !busy && (sharing || (source is not null && selected.Count > 0));
-        ShareButton.Content = sharing ? "_Stop sharing" : "_Start sharing";
+        ShareButton.IsEnabled = openingOnline is { IsCancellationRequested: false } ||
+            (!busy && (sharing || (source is not null && (onlineMode || selected.Count > 0))));
+        ShareButton.Content = openingOnline is not null ? "_Cancel" : sharing ? "_Stop sharing"
+            : onlineMode ? "_Start online sharing" : "_Start sharing";
         SourceHint.Text = source is null
             ? pinnedSource is null ? "Connect a playback device or choose a source." : "Reconnect this device or choose another source."
             : source.Id != snapshot?.DefaultOutput?.Id
@@ -243,17 +280,46 @@ public partial class MainWindow : Window
         OutputHint.Text = sharing
             ? "Stop sharing to change the source or outputs."
             : "Select the devices you want to listen on.";
-        StateDot.Fill = detail is not null ? ErrorBrush : sharing || (source is not null && selected.Count > 0) ? ReadyBrush : IdleBrush;
-        string state = busy ? (sharing ? "Stopping…" : "Starting…")
-            : detail is not null ? "Check audio devices"
+        InternetHint.Text = onlineShare is null
+            ? "Start sharing to create a link someone can open in their browser."
+            : "Send this link only to people you want to listen. It expires when you stop sharing.";
+        ListeningLinkPanel.Visibility = onlineShare is not null && !busy ? Visibility.Visible : Visibility.Collapsed;
+        string link = onlineShare?.Link.AbsoluteUri ?? "";
+        if (ListeningLink.Text != link)
+        {
+            ListeningLink.Text = link;
+            CopyListeningLink.Content = "Copy link";
+        }
+        StateDot.Fill = detail is not null ? ErrorBrush
+            : sharing || (source is not null && (onlineMode || selected.Count > 0)) ? ReadyBrush : IdleBrush;
+        int listeners = onlineShare?.ListenerCount ?? 0;
+        string state = busy ? (sharing ? "Stopping…" : onlineMode ? "Creating the link…" : "Starting…")
+            : detail is not null ? onlineMode ? "Check online sharing" : "Check audio devices"
+            : onlineShare is not null ? listeners == 0 ? "Waiting for a listener" : $"{listeners} {(listeners == 1 ? "listener" : "listeners")} connected"
             : sharing ? $"Sharing to {selected.Count + 1} devices"
             : source is null ? pinnedSource is null ? "Waiting for Windows audio" : "Source disconnected"
+            : onlineMode ? "Ready to share online"
             : selected.Count == 0 ? "Choose an output"
             : selected.Count == 1 ? "1 additional output selected"
             : $"{selected.Count} additional outputs selected";
         Announce(StateLabel, state);
         StatusDetail.Visibility = detail is null ? Visibility.Collapsed : Visibility.Visible;
         Announce(StatusDetail, detail ?? "");
+    }
+
+    private void CopyLink(object sender, RoutedEventArgs e)
+    {
+        if (session is not OnlineShare online || busy) return;
+        try
+        {
+            Clipboard.SetText(online.Link.AbsoluteUri);
+            CopyListeningLink.Content = "Copied";
+        }
+        catch (ExternalException)
+        {
+            ListeningLink.Focus();
+            ListeningLink.SelectAll();
+        }
     }
 
     private void OpenSettings(object sender, RoutedEventArgs e)
@@ -281,6 +347,7 @@ public partial class MainWindow : Window
             e.Cancel = true;
             closing = true;
             refreshTimer.Stop();
+            openingOnline?.Cancel();
             if (!busy) _ = StopSharing();
             return;
         }

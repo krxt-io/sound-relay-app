@@ -28,7 +28,7 @@ try {
         $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)
     }
 
-    foreach ($label in @('Bluetooth', 'Windows Sound', 'Audio source', 'Playback source', 'Additional outputs', 'Refresh', 'Start sharing')) {
+    foreach ($label in @('Bluetooth', 'Windows Sound', 'On this PC', 'Share online', 'Audio source', 'Playback source', 'Additional outputs', 'Refresh', 'Start sharing')) {
         if (!(Find-ByName $label)) { throw "The published window is missing $label." }
     }
     $picker = (Find-ByName 'Playback source').GetCurrentPattern([System.Windows.Automation.SelectionPattern]::Pattern)
@@ -42,6 +42,11 @@ try {
 
     $refresh = (Find-ByName 'Refresh').GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)
     $refresh.Invoke()
+    $online = (Find-ByName 'Share online').GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern)
+    $online.Select()
+    if (!(Find-ByName 'Private listening link') -or !(Find-ByName 'Start online sharing')) {
+        throw 'The published app did not open the online sharing pane.'
+    }
     $close = $window.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern)
     $close.Close()
     if (!$app.WaitForExit(10000) -or $app.ExitCode -ne 0) { throw 'Sound Relay did not close normally.' }

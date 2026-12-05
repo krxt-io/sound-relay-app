@@ -5,11 +5,13 @@ namespace SoundRelay;
 
 internal sealed record AudioDevice(string Id, string Name);
 internal sealed record AudioSnapshot(AudioDevice? DefaultOutput, IReadOnlyList<AudioDevice> Devices);
+internal delegate void AudioSamples(ReadOnlySpan<byte> samples);
 
 internal interface IAudioSystem
 {
     AudioSnapshot Discover();
     IDisposable Start(AudioDevice source, AudioDevice[] outputs, Action<string> interrupted);
+    IDisposable Capture(AudioDevice source, AudioSamples samples, Action<string> interrupted);
 }
 
 internal sealed class WindowsAudioSystem : IAudioSystem
@@ -30,6 +32,23 @@ internal sealed class WindowsAudioSystem : IAudioSystem
             endpoints.OrderBy(device => device.Name, StringComparer.CurrentCultureIgnoreCase).ToArray());
     }
 
+    public IDisposable Capture(AudioDevice source, AudioSamples samples, Action<string> interrupted)
+    {
+        using var enumerator = new MMDeviceEnumerator();
+        CaptureSession? session = null;
+        try
+        {
+            session = new CaptureSession(enumerator.GetDevice(source.Id));
+            session.Start(samples, () => interrupted(Lost(source.Name)));
+            return session;
+        }
+        catch (Exception ex)
+        {
+            session?.Dispose();
+            throw new InvalidOperationException($"Couldn’t open {source.Name}. Check its connection in Windows Sound.", ex);
+        }
+    }
+
     public IDisposable Start(AudioDevice source, AudioDevice[] outputs, Action<string> interrupted)
     {
         if (outputs.Length == 0 || outputs.Any(device => device.Id == source.Id) ||
@@ -42,12 +61,6 @@ internal sealed class WindowsAudioSystem : IAudioSystem
 
         try
         {
-            session.Source = enumerator.GetDevice(source.Id);
-            session.Capture = new WasapiRecorderBuilder().WithDevice(session.Source).WithLoopbackCapture()
-                .WithFormat(WaveFormat.CreateIeeeFloatWaveFormat(RelayBuffer.SampleRate, RelayBuffer.Channels))
-                .WithBufferLength(30).Build();
-            session.Capture.RecordingStopped += (_, _) => session.Interrupted(source.Name);
-
             foreach (var output in outputs)
             {
                 deviceName = output.Name;
@@ -65,14 +78,13 @@ internal sealed class WindowsAudioSystem : IAudioSystem
 
                 var buffer = new RelayBuffer();
                 session.Outputs.Add((endpoint, player, buffer));
-                player.PlaybackStopped += (_, _) => session.Interrupted(output.Name);
+                player.PlaybackStopped += (_, _) => session.Interrupted(Lost(output.Name));
                 player.Init(buffer);
                 player.Play();
             }
 
             deviceName = source.Name;
-            session.Capture.DataAvailable += (samples, _, _, _) => session.Write(samples);
-            session.Capture.StartRecording();
+            session.Capture = Capture(source, session.Write, session.Interrupted);
             return session;
         }
         catch (Exception ex)
@@ -82,11 +94,38 @@ internal sealed class WindowsAudioSystem : IAudioSystem
         }
     }
 
+    private static string Lost(string name) => $"Lost audio on {name}. Check the connection and start again.";
+
+    private sealed class CaptureSession(MMDevice device) : IDisposable
+    {
+        private WasapiRecorder? recorder;
+        private int stopped;
+
+        internal void Start(AudioSamples samples, Action interrupted)
+        {
+            recorder = new WasapiRecorderBuilder().WithDevice(device).WithLoopbackCapture()
+                .WithFormat(WaveFormat.CreateIeeeFloatWaveFormat(RelayBuffer.SampleRate, RelayBuffer.Channels))
+                .WithBufferLength(30).Build();
+            recorder.DataAvailable += (data, _, _, _) => samples(data);
+            recorder.RecordingStopped += (_, _) =>
+            {
+                if (Volatile.Read(ref stopped) == 0) interrupted();
+            };
+            recorder.StartRecording();
+        }
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref stopped, 1) != 0) return;
+            try { recorder?.Dispose(); }
+            finally { device.Dispose(); }
+        }
+    }
+
     private sealed class MirrorSession(Action<string> interrupted) : IDisposable
     {
         private int ended;
-        internal MMDevice? Source { get; set; }
-        internal WasapiRecorder? Capture { get; set; }
+        internal IDisposable? Capture { get; set; }
         internal List<(MMDevice Device, WasapiPlayer Player, RelayBuffer Buffer)> Outputs { get; } = [];
 
         internal void Write(ReadOnlySpan<byte> samples)
@@ -94,17 +133,16 @@ internal sealed class WindowsAudioSystem : IAudioSystem
             foreach (var output in Outputs) output.Buffer.Write(samples);
         }
 
-        internal void Interrupted(string name)
+        internal void Interrupted(string message)
         {
             if (Interlocked.CompareExchange(ref ended, 1, 0) == 0)
-                interrupted($"Lost audio on {name}. Check the connection and start again.");
+                interrupted(message);
         }
 
         public void Dispose()
         {
             if (Interlocked.Exchange(ref ended, 2) == 2) return;
             Release(Capture);
-            Release(Source);
             foreach (var output in Outputs)
             {
                 Release(output.Player);

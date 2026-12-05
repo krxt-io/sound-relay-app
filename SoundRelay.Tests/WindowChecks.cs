@@ -204,7 +204,7 @@ internal static class WindowChecks
         }
     }
 
-    private static void SavePreview(MainWindow window, string path)
+    internal static void SavePreview(MainWindow window, string path)
     {
         var content = (FrameworkElement)window.Content;
         window.UpdateLayout();
@@ -229,6 +229,8 @@ internal static class WindowChecks
         internal string? StartFailure { get; set; }
         internal ManualResetEventSlim? StartGate { get; set; }
         public AudioSnapshot Discover() => new(Primary, Devices);
+        public IDisposable Capture(AudioDevice source, AudioSamples samples, Action<string> interrupted) =>
+            throw new NotSupportedException("The local window test only uses device routing.");
         public IDisposable Start(AudioDevice source, AudioDevice[] outputs, Action<string> interrupted)
         {
             StartGate?.Wait(TimeSpan.FromSeconds(5));
