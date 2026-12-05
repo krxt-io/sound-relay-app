@@ -63,6 +63,7 @@ async function main() {
         const page = new URL(invite);
         page.hash = "";
         await open(first, page);
+        await first.waitForFunction(() => document.querySelector('header img')?.naturalWidth > 0);
         await first.getByText("Open the complete private link from your host.").waitFor();
         assert.ok(await first.getByRole("button", { name: "Start listening" }).isDisabled());
         console.log("PASS Browser without an invite cannot listen");

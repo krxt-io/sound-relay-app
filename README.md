@@ -1,4 +1,4 @@
-# Sound Relay
+<h1><img src="Branding/Sound-Relay-Icon.svg" alt="" width="38" height="38"> Sound Relay</h1>
 
 Sound Relay shares the audio playing on your Windows PC with a person listening over the internet or with additional playback devices on your PC. The portable build is for 64-bit Windows 11 and includes the .NET runtime and Cloudflare connection helper.
 

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+<title id="title">Sound Relay icon</title>
+<rect width="64" height="64" rx="15" fill="#17543D"/>
+<path d="M11 32h6l4-8.5 6 17 5-8.5h4c7.2 0 7.8-12 14-12M36 32c7.2 0 7.8 12 14 12"
+      fill="none" stroke="#F4FFF7" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<g fill="#A9EDC4">
+  <circle cx="51" cy="20" r="3.5"/>
+  <circle cx="51" cy="44" r="3.5"/>
+</g>
+</svg>

@@ -24,6 +24,8 @@ internal static class WindowChecks
         try
         {
             var button = Find<Button>(window, "ShareButton");
+            Check(Find<Image>(window, "BrandIcon").Source is BitmapSource { PixelWidth: 256 } &&
+                window.Icon is not null, "The branded desktop image and window icon should load.");
             var source = Find<ComboBox>(window, "SourcePicker");
             var state = Find<TextBlock>(window, "StateLabel");
             var detail = Find<TextBlock>(window, "StatusDetail");

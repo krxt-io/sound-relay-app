@@ -59,12 +59,13 @@ internal sealed class InternetStream : IAsyncDisposable
             headers.CacheControl = "no-store";
             headers["Referrer-Policy"] = "no-referrer";
             headers["X-Content-Type-Options"] = "nosniff";
-            headers.ContentSecurityPolicy = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' wss: ws:; frame-ancestors 'none'; base-uri 'none'";
+            headers.ContentSecurityPolicy = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self' wss: ws:; frame-ancestors 'none'; base-uri 'none'";
             await next(context);
         });
         MapAsset("/", "index.html", "text/html; charset=utf-8");
         MapAsset("/listener.js", "listener.js", "text/javascript; charset=utf-8");
         MapAsset("/listener.css", "listener.css", "text/css; charset=utf-8");
+        MapAsset("/icon.svg", "icon.svg", "image/svg+xml; charset=utf-8");
         app.MapGet("/stream", Listen);
     }
 

@@ -1,7 +1,7 @@
 <Window x:Class="SoundRelay.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Sound Relay" Width="720" Height="750" MinWidth="510" MinHeight="480"
+        Title="Sound Relay" Icon="Branding/Sound-Relay.ico" Width="720" Height="750" MinWidth="510" MinHeight="480"
         WindowStartupLocation="CenterScreen" Background="#F5F7F4" Foreground="#182A23"
         FontFamily="Segoe UI" FontSize="14" UseLayoutRounding="True">
     <Window.Resources>
@@ -145,11 +145,8 @@
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <Border Width="43" Height="43" Background="{StaticResource Accent}" CornerRadius="13" VerticalAlignment="Top">
-                    <Path Data="M0,8 L0,13 M5,4 L5,17 M10,0 L10,21 M15,5 L15,16 M20,8 L20,13"
-                          Stroke="#F5FFF8" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                          HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                </Border>
+                <Image x:Name="BrandIcon" Source="Branding/Sound-Relay-Icon.png" Width="43" Height="43"
+                       RenderOptions.BitmapScalingMode="HighQuality" VerticalAlignment="Top"/>
                 <TextBlock Text="Sound Relay" FontSize="24" FontWeight="SemiBold" Margin="12,0,0,2" VerticalAlignment="Center"/>
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">

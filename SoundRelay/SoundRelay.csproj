@@ -7,12 +7,16 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
     <Version>1.2.0</Version>
+    <ApplicationIcon>../Branding/Sound-Relay.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="NAudio.Wasapi" Version="3.3.0" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <EmbeddedResource Include="Listener/*" LogicalName="SoundRelay.Listener.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../Branding/Sound-Relay-Icon.svg" LogicalName="SoundRelay.Listener.icon.svg" />
+    <Resource Include="../Branding/Sound-Relay-Icon.png" Link="Branding/Sound-Relay-Icon.png" />
+    <Resource Include="../Branding/Sound-Relay.ico" Link="Branding/Sound-Relay.ico" />
     <InternalsVisibleTo Include="SoundRelay.Tests" />
   </ItemGroup>
 

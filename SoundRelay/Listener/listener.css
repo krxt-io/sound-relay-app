@@ -25,22 +25,6 @@ main {
     border-radius: 20px;
 }
 header { display: flex; align-items: center; gap: 11px; font-weight: 650; }
-.mark {
-    width: 36px;
-    height: 36px;
-    border-radius: 10px;
-    background: var(--active);
-    display: inline-grid;
-    place-items: center;
-}
-.mark::before {
-    content: "";
-    width: 2px;
-    height: 18px;
-    border-radius: 5px;
-    background: var(--on-active);
-    box-shadow: -5px 3px 0 -0.15px var(--on-active), 5px -2px 0 -0.15px var(--on-active);
-}
 h1 { margin: 24px 0 6px; font-size: clamp(28px, 7vw, 38px); line-height: 1.12; }
 p { color: var(--muted); line-height: 1.55; margin: 0; }
 button {
