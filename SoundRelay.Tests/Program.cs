@@ -10,6 +10,7 @@ internal static class Program
         if (args.Contains("--ci"))
         {
             BufferChecks.Run();
+            InternetChecks.ProtocolAsync(checkDesktop: false).GetAwaiter().GetResult();
             return 0;
         }
 
@@ -28,11 +29,18 @@ internal static class Program
             {
                 if (args.Contains("--audio"))
                     await HardwareChecks.Run();
+                else if (args.Contains("--internet-browser"))
+                    await InternetChecks.BrowserAsync();
+                else if (args.Contains("--internet-public"))
+                    await InternetChecks.PublicAsync();
+                else if (Array.Find(args, arg => arg.StartsWith("--preview-online=", StringComparison.Ordinal)) is { } onlinePreview)
+                    InternetChecks.SavePreview(Path.GetFullPath(onlinePreview[17..]));
                 else
                 {
                     BufferChecks.Run();
                     string? preview = Array.Find(args, arg => arg.StartsWith("--preview=", StringComparison.Ordinal))?[10..];
                     await WindowChecks.Run(preview is null ? null : Path.GetFullPath(preview));
+                    await InternetChecks.ProtocolAsync();
                 }
                 app.Shutdown(0);
             }

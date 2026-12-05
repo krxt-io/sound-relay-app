@@ -109,7 +109,7 @@ internal static class HardwareChecks
         }
     }
 
-    private static WasapiPlayer StartTone(MMDevice device)
+    internal static WasapiPlayer StartTone(MMDevice device)
     {
         var tone = new WasapiPlayerBuilder().WithDevice(device).WithLatency(35).Build();
         try
@@ -159,7 +159,7 @@ internal static class HardwareChecks
     private const double Right = 1979;
     private static readonly WaveFormat TestFormat = WaveFormat.CreateIeeeFloatWaveFormat(RelayBuffer.SampleRate, 2);
 
-    private sealed class StereoTone : IWaveProvider
+    internal sealed class StereoTone : IWaveProvider
     {
         private int position;
         public WaveFormat WaveFormat => TestFormat;
