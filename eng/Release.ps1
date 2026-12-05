@@ -12,7 +12,12 @@ try {
     if ((Test-Path -LiteralPath $staging) -or (Test-Path -LiteralPath $output)) { throw 'Use a clean checkout for packaging.' }
     $null = New-Item -ItemType Directory -Path $output
     dotnet publish SoundRelay -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -p:NuGetAuditMode=all -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905 -o $staging
-    Copy-Item -LiteralPath README.md -Destination $staging
+    Copy-Item -LiteralPath README.md, CONTRIBUTING.md, SECURITY.md -Destination $staging
+    foreach ($asset in @('Branding/Sound-Relay-Icon.svg', 'docs/sound-relay-windows.png')) {
+        $destination = Join-Path $staging $asset
+        $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination)
+        Copy-Item -LiteralPath $asset -Destination $destination
+    }
     Copy-Item -LiteralPath Licenses -Destination $staging -Recurse
     $licenses = Join-Path $staging 'Licenses'
     $assets = Get-Content -LiteralPath SoundRelay/obj/project.assets.json -Raw | ConvertFrom-Json -AsHashtable
