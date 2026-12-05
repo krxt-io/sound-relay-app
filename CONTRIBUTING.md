@@ -22,7 +22,7 @@ Run these in an interactive Windows desktop session. The first command exercises
 
 ## Browser tests
 
-Install Node.js, Chrome, and Playwright Core. Set `SOUND_RELAY_CHROME` if Chrome is installed in a different location. Set `SOUND_RELAY_TUNNEL_EXE` to the absolute path of the verified Cloudflare helper for the public test. The helper version and SHA-256 are recorded in [the release dependency script](eng/Add-ReleaseDependencies.ps1).
+Install Node.js, Chrome, and Playwright Core. Set `SOUND_RELAY_CHROME` if Chrome is installed in a different location. Set `SOUND_RELAY_TUNNEL_EXE` to the absolute path of the verified Cloudflare helper for the public test. The helper version and SHA-256 are recorded in [the release dependency script](https://github.com/krxt-io/sound-relay-app/blob/main/eng/Add-ReleaseDependencies.ps1).
 
 ```powershell
 npm install --prefix SoundRelay.Tests --no-save playwright-core@1.65.2
