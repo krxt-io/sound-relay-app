@@ -17,6 +17,7 @@ namespace SoundRelay;
 internal sealed class InternetStream : IAsyncDisposable
 {
     private static readonly byte[] Ready = "ready"u8.ToArray();
+    private static readonly byte[] Ping = "ping"u8.ToArray();
     private static readonly byte[] Ended = "ended"u8.ToArray();
     internal const int NonceSize = 12;
     internal const int TagSize = 16;
@@ -24,11 +25,13 @@ internal sealed class InternetStream : IAsyncDisposable
     private readonly byte[] key = RandomNumberGenerator.GetBytes(32);
     private readonly byte[] proof;
     private readonly CancellationTokenSource ending = new();
+    private readonly CancellationTokenSource stopHeartbeat = new();
     private readonly SemaphoreSlim slots = new(MaxListeners);
     private readonly ConcurrentDictionary<Channel<byte[]>, byte> listeners = new();
     private readonly AesGcm cipher;
     private readonly object encryption = new();
     private readonly WebApplication app;
+    private Task heartbeat = Task.CompletedTask;
     private bool disposed;
 
     private InternetStream()
@@ -65,6 +68,7 @@ internal sealed class InternetStream : IAsyncDisposable
             headers["Referrer-Policy"] = "no-referrer";
             headers["X-Content-Type-Options"] = "nosniff";
             headers.ContentSecurityPolicy = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self' wss: ws:; frame-ancestors 'none'; base-uri 'none'";
+            if (context.Request.Path == "/") headers["X-Sound-Relay-Ready"] = ReadinessId;
             await next(context);
         });
         MapAsset("/", "index.html", "text/html; charset=utf-8");
@@ -75,6 +79,7 @@ internal sealed class InternetStream : IAsyncDisposable
     }
 
     internal Uri LocalAddress => new(app.Urls.Single());
+    internal string ReadinessId { get; } = Guid.NewGuid().ToString("N");
     internal int ListenerCount => listeners.Count;
     internal Uri Invite(Uri address) => new UriBuilder(address) { Fragment = Convert.ToHexStringLower(key) }.Uri;
 
@@ -84,6 +89,7 @@ internal sealed class InternetStream : IAsyncDisposable
         try
         {
             await stream.app.StartAsync(cancellationToken);
+            stream.heartbeat = stream.SendHeartbeats();
             return stream;
         }
         catch
@@ -209,13 +215,24 @@ internal sealed class InternetStream : IAsyncDisposable
     {
         await foreach (var packet in queue.ReadAllAsync(cancellationToken))
         {
-            if (ReferenceEquals(packet, Ended))
+            if (ReferenceEquals(packet, Ping) || ReferenceEquals(packet, Ended))
             {
-                await socket.SendAsync(Ended.AsMemory(), WebSocketMessageType.Text, true, cancellationToken);
-                return;
+                await socket.SendAsync(packet.AsMemory(), WebSocketMessageType.Text, true, cancellationToken);
+                if (ReferenceEquals(packet, Ended)) return;
             }
-            await socket.SendAsync(packet.AsMemory(), WebSocketMessageType.Binary, true, cancellationToken);
+            else await socket.SendAsync(packet.AsMemory(), WebSocketMessageType.Binary, true, cancellationToken);
         }
+    }
+
+    private async Task SendHeartbeats()
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(stopHeartbeat.Token))
+                foreach (var listener in listeners.Keys) listener.Writer.TryWrite(Ping);
+        }
+        catch (OperationCanceledException) when (stopHeartbeat.IsCancellationRequested) { }
     }
 
     public async ValueTask DisposeAsync()
@@ -229,6 +246,9 @@ internal sealed class InternetStream : IAsyncDisposable
             CryptographicOperations.ZeroMemory(proof);
         }
 
+        await stopHeartbeat.CancelAsync();
+        await heartbeat;
+        stopHeartbeat.Dispose();
         foreach (var listener in listeners.Keys)
         {
             listener.Writer.TryWrite(Ended);

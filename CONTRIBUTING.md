@@ -30,7 +30,7 @@ dotnet run --project SoundRelay.Tests -c Release -- --internet-browser
 dotnet run --project SoundRelay.Tests -c Release -- --internet-public
 ```
 
-The local browser test verifies real Windows audio capture. The public test sends synthetic stereo audio to two listeners through the public tunnel and checks invite rejection and session expiry.
+The local browser test verifies real Windows audio capture. The public test sends synthetic stereo audio to two listeners through the public tunnel and checks startup, invite rejection, recovery from a disconnected or stalled listener, and session expiry.
 
 ## Packaging
 

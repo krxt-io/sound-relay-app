@@ -25,6 +25,8 @@ internal static class InternetChecks
         using var http = new HttpClient();
         using var page = await http.GetAsync(stream.LocalAddress, cancellationToken);
         Check(page.IsSuccessStatusCode && page.Headers.CacheControl?.NoStore == true, "The listener page must be served without caching.");
+        Check(page.Headers.TryGetValues("X-Sound-Relay-Ready", out var readiness) && readiness.Single() == stream.ReadinessId,
+            "The listener page must identify this session during the public readiness check.");
         Check(!((await page.Content.ReadAsStringAsync(cancellationToken)).Contains(invite.Fragment[1..], StringComparison.Ordinal)),
             "The HTTP listener page must not contain the key.");
         using var privatePath = await http.GetAsync(new Uri(stream.LocalAddress, "/docs"), cancellationToken);
@@ -74,6 +76,11 @@ internal static class InternetChecks
                 "Each listener should receive the expected stereo PCM samples.");
         }
         Pass("Two independent listeners decrypt the exact stereo samples");
+        var ping = new byte[16];
+        var heartbeat = await second.ReceiveAsync(ping.AsMemory(), cancellationToken);
+        Check(heartbeat.MessageType == WebSocketMessageType.Text && Encoding.ASCII.GetString(ping, 0, heartbeat.Count) == "ping",
+            "An idle share must still send its heartbeat.");
+        Pass("An idle share keeps browser connections alive with a heartbeat");
 
         first.Abort();
         await WaitUntil(() => stream.ListenerCount == 1, "Leaving should release the listener slot.");
@@ -157,12 +164,15 @@ internal static class InternetChecks
             Check(audio.Captures == 0 && link.Text.Length == 0, "Canceled startup must not capture or expose a link.");
             Pass("Canceling an online start releases it without capturing audio");
 
+            var startup = Stopwatch.StartNew();
             WindowChecks.Invoke(share);
-            await WaitUntil(() => link.Text.Length > 0 || detail.Text.Length > 0, "The public share did not open.", 85000);
+            await WaitUntil(() => link.Text.Length > 0 || detail.Text.Length > 0, "The public share did not open.", 105000);
+            startup.Stop();
             Check(link.Text.Length > 0 && detail.Text.Length == 0, $"Cloudflare did not start. {detail.Text}");
             var invite = new Uri(link.Text);
             Check(invite.Scheme == "https" && invite.Host.EndsWith(".trycloudflare.com", StringComparison.Ordinal) && audio.Captures == 1,
                 "Online sharing must create a public HTTPS link and start one capture.");
+            Pass($"The desktop published a reachable link in {startup.Elapsed.TotalSeconds:F1} seconds");
             await RunBrowser(invite, async () =>
             {
                 await WaitUntil(() => state.Text == "2 listeners connected", "The desktop app did not report both listeners.", 6000);
@@ -235,7 +245,7 @@ internal static class InternetChecks
         Check(browser.Start(), "Could not start the browser test.");
         browser.BeginOutputReadLine();
         browser.BeginErrorReadLine();
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(70));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(125));
         try
         {
             var exited = browser.WaitForExitAsync(timeout.Token);

@@ -5,7 +5,7 @@ const status = document.querySelector("#status");
 const fragment = location.hash.slice(1);
 const audioRate = 48000;
 const nonceSize = 12;
-const retryDelays = [500, 1500, 3500];
+const retryDelays = [500, 1500, 3500, 8000];
 let current;
 
 if (!/^[0-9a-f]{64}$/i.test(fragment)) {
@@ -25,7 +25,7 @@ async function join() {
     let stream;
     try {
         const context = new AudioContext({ latencyHint: "interactive" });
-        stream = { context, nodes: new Set(), queue: [], playing: false, next: 0, retries: 0 };
+        stream = { context, nodes: new Set(), queue: [], playing: false, next: 0, retries: 0, retryUntil: Date.now() + 15000 };
         current = stream;
         button.textContent = "Leave";
         status.textContent = "Connecting…";
@@ -52,18 +52,28 @@ function connect(stream) {
     stream.socket = socket;
     socket.binaryType = "arraybuffer";
     let ready = false;
-    stream.timeout = setTimeout(() => disconnected(stream, socket), stream.joined ? 5000 : 12000);
-    socket.onopen = () => socket.send(stream.proof);
+    stream.timeout = setTimeout(() => disconnected(stream, socket), stream.joined ? 8000 : 5000);
+    socket.onopen = () => {
+        if (current === stream && stream.socket === socket) socket.send(stream.proof);
+    };
     socket.onmessage = event => {
         if (current !== stream || stream.socket !== socket) return;
-        if (event.data === "ready") {
+        if (!ready && event.data === "ready") {
             clearTimeout(stream.timeout);
+            stream.lastMessage = Date.now();
+            stream.watchdog = setInterval(() => {
+                if (Date.now() - stream.lastMessage > 15000) disconnected(stream, socket);
+            }, 3000);
             ready = stream.joined = true;
             stream.retries = 0;
+            stream.retryUntil = 0;
             status.textContent = "Connected. Waiting for audio…";
         } else if (ready && event.data === "ended") {
             end(stream, "Sharing ended.");
+        } else if (ready && event.data === "ping") {
+            stream.lastMessage = Date.now();
         } else if (ready && event.data instanceof ArrayBuffer) {
+            stream.lastMessage = Date.now();
             if (stream.queue.length === 24) stream.queue.shift();
             stream.queue.push(event.data);
             void decode(stream);
@@ -78,7 +88,9 @@ function disconnected(stream, socket, code) {
         end(stream, "This listening link is invalid or has expired.");
         return;
     }
-    if (!stream.joined || stream.retries === retryDelays.length) {
+    const now = Date.now();
+    if (!stream.retryUntil) stream.retryUntil = now + 120000;
+    if (now >= stream.retryUntil) {
         end(stream, "Couldn’t connect. Check whether your host is still sharing.");
         return;
     }
@@ -86,11 +98,16 @@ function disconnected(stream, socket, code) {
     stream.socket = undefined;
     socket.close();
     clearTimeout(stream.timeout);
+    clearInterval(stream.watchdog);
     stream.queue.length = 0;
     resetPlayback(stream);
     stream.playing = false;
-    status.textContent = "Connection interrupted. Reconnecting…";
-    stream.timeout = setTimeout(() => connect(stream), retryDelays[stream.retries++]);
+    status.textContent = stream.joined ? "Connection interrupted. Reconnecting…" : "Still connecting…";
+    const delay = retryDelays[Math.min(stream.retries++, retryDelays.length - 1)];
+    stream.timeout = setTimeout(() => {
+        if (Date.now() < stream.retryUntil) connect(stream);
+        else end(stream, "Couldn’t connect. Check whether your host is still sharing.");
+    }, Math.min(delay, stream.retryUntil - now));
 }
 
 async function decode(stream) {
@@ -153,6 +170,7 @@ function end(stream, message) {
     if (current !== stream) return;
     current = undefined;
     clearTimeout(stream.timeout);
+    clearInterval(stream.watchdog);
     stream.socket?.close();
     stream.queue.length = 0;
     void stream.context.close().catch(() => {});

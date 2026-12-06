@@ -16,7 +16,7 @@ Download the Windows x64 ZIP from [Releases](https://github.com/krxt-io/sound-re
 2. Click **Start online sharing**, then **Copy link**. Send the full link privately to the listener.
 3. They open it in a current browser and click **Start listening**. Click **Stop sharing** to expire the link and disconnect listeners.
 
-Sound Relay shares everything playing on the selected output, including alerts. Anyone with the full link can listen while the share is active. The listener retries brief connection drops using the same link. Temporary links use [Cloudflare Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) and require the host PC to stay online. If the tunnel itself ends, start a new share and send the new link. Allow about 1.54 Mbps of upload per listener before network overhead.
+Sound Relay shares everything playing on the selected output, including alerts. Anyone with the full link can listen while the share is active. After losing a connection, the listener retries the same link for up to two minutes and resumes live audio when the connection returns. Temporary links use [Cloudflare Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) and require the host PC to stay online. If the tunnel itself ends, start a new share and send the new link. Allow about 1.54 Mbps of upload per listener before network overhead.
 
 ### Share on this PC
 

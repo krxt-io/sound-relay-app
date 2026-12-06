@@ -11,51 +11,51 @@ namespace SoundRelay;
 internal sealed class PublicTunnel : IDisposable
 {
     private readonly Process process;
-    private int stopped, published;
+    private readonly object publication = new();
+    private int stopped;
+    private bool published;
 
     internal Uri Address { get; private set; } = null!;
 
     private PublicTunnel(Process process) => this.process = process;
 
-    internal static async Task<PublicTunnel> OpenAsync(Uri local, Action<string> interrupted, CancellationToken cancellationToken)
-    {
-        using var opening = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        opening.CancelAfter(TimeSpan.FromSeconds(65));
-        try
-        {
-            for (int attempt = 0; attempt < 3; attempt++)
-            {
-                var tunnel = await OpenConnection(local, interrupted, opening.Token);
-                try
-                {
-                    if (await WaitForPublicAddress(tunnel.Address, tunnel.process, opening.Token))
-                    {
-                        Volatile.Write(ref tunnel.published, 1);
-                        if (!tunnel.process.HasExited) return tunnel;
-                    }
-                }
-                catch
-                {
-                    tunnel.Dispose();
-                    throw;
-                }
-                tunnel.Dispose();
-            }
-        }
-        catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
-        {
-            throw new InvalidOperationException("The internet link took too long to start. Try again in a moment.", ex);
-        }
-        throw new InvalidOperationException("Cloudflare opened a connection but couldn’t publish a listening address. Try again in a moment.");
-    }
-
-    private static async Task<PublicTunnel> OpenConnection(Uri local, Action<string> interrupted, CancellationToken cancellationToken)
+    internal static async Task<PublicTunnel> OpenAsync(Uri local, string readinessId, Action<string> interrupted,
+        CancellationToken cancellationToken)
     {
         string executable = Environment.GetEnvironmentVariable("SOUND_RELAY_TUNNEL_EXE")
             ?? Path.Combine(AppContext.BaseDirectory, "cloudflared.exe");
         if (!File.Exists(executable))
             throw new InvalidOperationException("The connection helper is missing. Open Sound Relay from its complete Windows download.");
 
+        foreach (string protocol in new[] { "auto", "http2", "auto" })
+        {
+            using var attempt = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            attempt.CancelAfter(TimeSpan.FromSeconds(30));
+            PublicTunnel? tunnel = null;
+            bool keep = false;
+            try
+            {
+                tunnel = await OpenConnection(executable, protocol, local, interrupted, attempt.Token);
+                if (tunnel is null || !await WaitForPublicAddress(tunnel.Address, readinessId, tunnel.process, attempt.Token)) continue;
+
+                lock (tunnel.publication)
+                    keep = tunnel.published = !tunnel.process.HasExited;
+                if (keep) return tunnel;
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { }
+            finally
+            {
+                if (!keep) tunnel?.Dispose();
+            }
+        }
+        cancellationToken.ThrowIfCancellationRequested();
+        throw new InvalidOperationException("Couldn’t reach Cloudflare’s listening page. Check your internet connection and try starting the share again.");
+    }
+
+    private static async Task<PublicTunnel?> OpenConnection(string executable, string protocol, Uri local,
+        Action<string> interrupted, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
         var start = new ProcessStartInfo(executable)
         {
             UseShellExecute = false,
@@ -64,7 +64,7 @@ internal sealed class PublicTunnel : IDisposable
             RedirectStandardOutput = true,
             WorkingDirectory = Path.GetDirectoryName(Path.GetFullPath(executable))!
         };
-        foreach (var argument in new[] { "tunnel", "--no-autoupdate", "--protocol", "http2", "--url", local.ToString() })
+        foreach (var argument in new[] { "tunnel", "--no-autoupdate", "--protocol", protocol, "--url", local.ToString() })
             start.ArgumentList.Add(argument);
 
         var process = new Process { StartInfo = start };
@@ -75,7 +75,7 @@ internal sealed class PublicTunnel : IDisposable
         void ReadLine(object sender, DataReceivedEventArgs e)
         {
             if (e.Data is null) return;
-            var match = Regex.Match(e.Data, @"https://[a-z0-9-]+\.trycloudflare\.com\b");
+            var match = Regex.Match(e.Data, @"https://[a-z0-9-]+\.trycloudflare\.com(?![a-z0-9.-])");
             if (match.Success) address.TrySetResult(new Uri(match.Value));
             if (e.Data.Contains("Registered tunnel connection", StringComparison.Ordinal)) registered.TrySetResult();
         }
@@ -84,8 +84,9 @@ internal sealed class PublicTunnel : IDisposable
         process.Exited += (_, _) =>
         {
             exited.TrySetResult();
-            if (Volatile.Read(ref tunnel.published) != 0 && Volatile.Read(ref tunnel.stopped) == 0)
-                interrupted("The internet connection ended. Start a new share to get a fresh link.");
+            lock (tunnel.publication)
+                if (!tunnel.published || Volatile.Read(ref tunnel.stopped) != 0) return;
+            interrupted("The internet connection ended. Start a new share to get a fresh link.");
         };
         process.EnableRaisingEvents = true;
 
@@ -95,16 +96,14 @@ internal sealed class PublicTunnel : IDisposable
             process.BeginErrorReadLine();
             process.BeginOutputReadLine();
             var ready = Task.WhenAll(address.Task, registered.Task);
-            var completed = await Task.WhenAny(ready, exited.Task).WaitAsync(TimeSpan.FromSeconds(35), cancellationToken);
+            var completed = await Task.WhenAny(ready, exited.Task).WaitAsync(cancellationToken);
             if (completed != ready || process.HasExited)
-                throw new InvalidOperationException("Couldn’t connect to Cloudflare. Check your internet connection and try again.");
+            {
+                tunnel.Dispose();
+                return null;
+            }
             tunnel.Address = await address.Task;
             return tunnel;
-        }
-        catch (TimeoutException ex)
-        {
-            tunnel.Dispose();
-            throw new InvalidOperationException("The internet link took too long to start. Try again in a moment.", ex);
         }
         catch
         {
@@ -113,42 +112,74 @@ internal sealed class PublicTunnel : IDisposable
         }
     }
 
-    private static async Task<bool> WaitForPublicAddress(Uri address, Process process, CancellationToken cancellationToken)
+    private static async Task<bool> WaitForPublicAddress(Uri address, string readinessId, Process process, CancellationToken cancellationToken)
     {
-        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
-        var stopwatch = Stopwatch.StartNew();
-        string query = $"https://cloudflare-dns.com/dns-query?name={address.DnsSafeHost}&type=A";
-        while (stopwatch.Elapsed < TimeSpan.FromSeconds(15) && !process.HasExited)
+        using var http = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(3) };
+        IPAddress[] addresses = [];
+        using var publicDns = new HttpClient(new SocketsHttpHandler
         {
-            using var attempt = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            attempt.CancelAfter(TimeSpan.FromSeconds(2));
-            try
+            AllowAutoRedirect = false,
+            UseProxy = false,
+            ConnectCallback = async (context, token) =>
             {
-                if ((await Dns.GetHostAddressesAsync(address.DnsSafeHost, attempt.Token)).Length > 0) return true;
-            }
-            catch (SocketException) { }
-            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { }
-
-            // The user's resolver can still cache a negative result while the public DNS record is published.
-            try
-            {
-                using var request = new HttpRequestMessage(HttpMethod.Get, query);
-                request.Headers.Accept.ParseAdd("application/dns-json");
-                using var response = await http.SendAsync(request, cancellationToken);
-                if (response.IsSuccessStatusCode)
+                // Only the destination IP changes. HttpClient still validates TLS for the public hostname.
+                var socket = new Socket(SocketType.Stream, ProtocolType.Tcp);
+                try
                 {
-                    using var payload = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(cancellationToken),
-                        cancellationToken: cancellationToken);
-                    if (payload.RootElement.TryGetProperty("Answer", out var answers) && answers.ValueKind == JsonValueKind.Array &&
-                        answers.EnumerateArray().Any(answer => answer.TryGetProperty("data", out var data) &&
-                            data.ValueKind == JsonValueKind.String && IPAddress.TryParse(data.GetString(), out _))) return true;
+                    await socket.ConnectAsync(addresses, context.DnsEndPoint.Port, token);
+                    return new NetworkStream(socket, ownsSocket: true);
+                }
+                catch
+                {
+                    socket.Dispose();
+                    throw;
                 }
             }
-            catch (HttpRequestException) { }
-            catch (JsonException) { }
-            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { }
-            await Task.Delay(950, cancellationToken);
+        }) { Timeout = TimeSpan.FromSeconds(3) };
+        string query = $"https://1.1.1.1/dns-query?name={address.DnsSafeHost}&type=A";
+        while (!process.HasExited)
+        {
+            if (await ProbeAsync(address, readinessId, http, cancellationToken)) return true;
+
+            if (addresses.Length == 0)
+            {
+                // The local resolver can cache a negative result while the public record is being published.
+                try
+                {
+                    using var request = new HttpRequestMessage(HttpMethod.Get, query);
+                    request.Headers.Accept.ParseAdd("application/dns-json");
+                    using var response = await http.SendAsync(request, cancellationToken);
+                    if (response.IsSuccessStatusCode)
+                    {
+                        using var payload = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(cancellationToken));
+                        if (payload.RootElement.ValueKind == JsonValueKind.Object &&
+                            payload.RootElement.TryGetProperty("Answer", out var answers) && answers.ValueKind == JsonValueKind.Array)
+                            addresses = answers.EnumerateArray()
+                                .Select(answer => answer.ValueKind == JsonValueKind.Object && answer.TryGetProperty("data", out var data) &&
+                                    data.ValueKind == JsonValueKind.String && IPAddress.TryParse(data.GetString(), out var ip) ? ip : null)
+                                .OfType<IPAddress>().Where(ip => ip.AddressFamily == AddressFamily.InterNetwork).ToArray();
+                    }
+                }
+                catch (HttpRequestException) { }
+                catch (JsonException) { }
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { }
+            }
+            if (addresses.Length > 0 && await ProbeAsync(address, readinessId, publicDns, cancellationToken)) return true;
+            await Task.Delay(750, cancellationToken);
         }
+        return false;
+    }
+
+    private static async Task<bool> ProbeAsync(Uri address, string readinessId, HttpClient http, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var response = await http.GetAsync(address, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+            return response.StatusCode == HttpStatusCode.OK && response.Headers.TryGetValues("X-Sound-Relay-Ready", out var values) &&
+                values.Contains(readinessId, StringComparer.Ordinal);
+        }
+        catch (HttpRequestException) { }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { }
         return false;
     }
 
@@ -193,7 +224,7 @@ internal sealed class OnlineShare : IDisposable
         PublicTunnel? tunnel = null;
         try
         {
-            tunnel = await PublicTunnel.OpenAsync(stream.LocalAddress, interrupted, cancellationToken);
+            tunnel = await PublicTunnel.OpenAsync(stream.LocalAddress, stream.ReadinessId, interrupted, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             var capture = audio.Capture(source, stream.Publish, interrupted);
             return new OnlineShare(stream, tunnel, capture);

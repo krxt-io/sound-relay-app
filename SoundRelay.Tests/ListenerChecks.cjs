@@ -21,7 +21,7 @@ async function main() {
         try {
             await lookup(invite.hostname);
         } catch {
-            const query = new URL("https://cloudflare-dns.com/dns-query");
+            const query = new URL("https://1.1.1.1/dns-query");
             query.searchParams.set("name", invite.hostname);
             query.searchParams.set("type", "A");
             const text = execFileSync("curl.exe", ["-fsS", "--max-time", "8", "-H", "accept: application/dns-json", query.href], { encoding: "utf8" });
@@ -67,6 +67,18 @@ async function main() {
         });
 
         const first = await isolated.newPage();
+        let stall = false;
+        let blockedAttempts = 0;
+        await first.routeWebSocket("**/stream", socket => {
+            if (stall) {
+                blockedAttempts++;
+                socket.close({ code: 4000, reason: "Test network outage" });
+                return;
+            }
+            socket.connectToServer().onMessage(message => {
+                if (!stall) socket.send(message);
+            });
+        });
         const page = new URL(invite);
         page.hash = "";
         await open(first, page);
@@ -103,11 +115,31 @@ async function main() {
         await first.waitForFunction(count => window.stereoHits >= count + 4, before, { timeout: 8000 });
         assert.equal(first.url(), invite.href, "Reconnect must preserve the original listening link.");
         console.log("PASS The same listening link automatically reconnects and resumes stereo audio");
+
+        stall = true;
+        const unaffectedBefore = await second.evaluate(() => window.stereoHits);
+        const stalledSocket = await first.evaluateHandle(() => window.lastListenerSocket);
+        assert.equal(await stalledSocket.evaluate(socket => socket.readyState), 1);
+        await first.getByText("Connection interrupted. Reconnecting…").waitFor({ timeout: 20000 });
+        assert.notEqual(await stalledSocket.evaluate(socket => socket.readyState), 1, "The browser should replace a stalled socket.");
+        await stalledSocket.dispose();
+        const retryUntil = Date.now() + 14000;
+        while (blockedAttempts < 4 && Date.now() < retryUntil) await new Promise(resolve => setTimeout(resolve, 100));
+        assert.ok(blockedAttempts >= 4, "The browser should keep trying through a longer interruption.");
+        await first.getByText("Connection interrupted. Reconnecting…").waitFor();
+        await second.getByText("Listening live.").waitFor();
+        assert.ok(await second.evaluate(previous => window.stereoHits > previous + 4, unaffectedBefore));
+        const beforeRecovery = await first.evaluate(() => window.stereoHits);
+        stall = false;
+        await first.getByText("Listening live.").waitFor({ timeout: 16000 });
+        await first.waitForFunction(count => window.stereoHits >= count + 4, beforeRecovery, { timeout: 8000 });
+        assert.equal(first.url(), invite.href);
+        console.log("PASS A silent network black hole recovers on the same link while the other listener keeps playing");
         console.log("BROWSER READY");
         await Promise.all(valid.map(listener => listener.getByText("Sharing ended.").waitFor({ timeout: 20000 })));
         console.log("PASS Ending the share disconnects both browser listeners");
         await first.getByRole("button", { name: "Start listening" }).click();
-        await first.getByText(/Couldn’t connect/).waitFor({ timeout: 16000 });
+        await first.getByText(/Couldn’t connect/).waitFor({ timeout: 25000 });
         console.log("PASS An ended link cannot reconnect to the old session");
     } finally {
         await browser.close();
