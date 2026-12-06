@@ -5,6 +5,7 @@ const status = document.querySelector("#status");
 const fragment = location.hash.slice(1);
 const audioRate = 48000;
 const nonceSize = 12;
+const retryDelays = [500, 1500, 3500];
 let current;
 
 if (!/^[0-9a-f]{64}$/i.test(fragment)) {
@@ -24,7 +25,7 @@ async function join() {
     let stream;
     try {
         const context = new AudioContext({ latencyHint: "interactive" });
-        stream = { context, nodes: new Set(), queue: [], playing: false, next: 0 };
+        stream = { context, nodes: new Set(), queue: [], playing: false, next: 0, retries: 0 };
         current = stream;
         button.textContent = "Leave";
         status.textContent = "Connecting…";
@@ -37,34 +38,59 @@ async function join() {
         ]);
         if (current !== stream) return;
         stream.key = key;
-        const proof = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, "0")).join("").toUpperCase();
-        const scheme = location.protocol === "https:" ? "wss:" : "ws:";
-        const socket = new WebSocket(scheme + "//" + location.host + "/stream");
-        stream.socket = socket;
-        socket.binaryType = "arraybuffer";
-        stream.timeout = setTimeout(() => end(stream, "Couldn’t connect. Try again or ask your host for a new link."), 12000);
-        socket.onopen = () => socket.send(proof);
-        socket.onmessage = event => {
-            if (current !== stream) return;
-            if (event.data === "ready") {
-                clearTimeout(stream.timeout);
-                stream.joined = true;
-                status.textContent = "Connected. Waiting for audio…";
-            } else if (stream.joined && event.data instanceof ArrayBuffer) {
-                if (stream.queue.length === 24) stream.queue.shift();
-                stream.queue.push(event.data);
-                void decode(stream);
-            }
-        };
-        socket.onclose = event => {
-            if (event.code === 1008) end(stream, "This listening link is invalid or has expired.");
-            else if (stream.joined) end(stream, "Sharing ended.");
-            else end(stream, "Couldn’t connect. Ask your host for a new link.");
-        };
+        stream.proof = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, "0")).join("").toUpperCase();
+        connect(stream);
     } catch {
         if (stream) end(stream, "Couldn’t start audio. Try again in your browser.");
         else status.textContent = "Couldn’t open your browser’s audio output.";
     }
+}
+
+function connect(stream) {
+    const scheme = location.protocol === "https:" ? "wss:" : "ws:";
+    const socket = new WebSocket(scheme + "//" + location.host + "/stream");
+    stream.socket = socket;
+    socket.binaryType = "arraybuffer";
+    let ready = false;
+    stream.timeout = setTimeout(() => disconnected(stream, socket), stream.joined ? 5000 : 12000);
+    socket.onopen = () => socket.send(stream.proof);
+    socket.onmessage = event => {
+        if (current !== stream || stream.socket !== socket) return;
+        if (event.data === "ready") {
+            clearTimeout(stream.timeout);
+            ready = stream.joined = true;
+            stream.retries = 0;
+            status.textContent = "Connected. Waiting for audio…";
+        } else if (ready && event.data === "ended") {
+            end(stream, "Sharing ended.");
+        } else if (ready && event.data instanceof ArrayBuffer) {
+            if (stream.queue.length === 24) stream.queue.shift();
+            stream.queue.push(event.data);
+            void decode(stream);
+        }
+    };
+    socket.onclose = event => disconnected(stream, socket, event.code);
+}
+
+function disconnected(stream, socket, code) {
+    if (current !== stream || stream.socket !== socket) return;
+    if (code === 1008) {
+        end(stream, "This listening link is invalid or has expired.");
+        return;
+    }
+    if (!stream.joined || stream.retries === retryDelays.length) {
+        end(stream, "Couldn’t connect. Check whether your host is still sharing.");
+        return;
+    }
+
+    stream.socket = undefined;
+    socket.close();
+    clearTimeout(stream.timeout);
+    stream.queue.length = 0;
+    resetPlayback(stream);
+    stream.playing = false;
+    status.textContent = "Connection interrupted. Reconnecting…";
+    stream.timeout = setTimeout(() => connect(stream), retryDelays[stream.retries++]);
 }
 
 async function decode(stream) {
@@ -72,12 +98,13 @@ async function decode(stream) {
     stream.decoding = true;
     try {
         while (current === stream && stream.queue.length) {
+            const socket = stream.socket;
             const bytes = stream.queue.shift();
             if (bytes.byteLength <= nonceSize + 16 || bytes.byteLength > nonceSize + 16 + 192000) continue;
             const nonce = new Uint8Array(bytes, 0, nonceSize);
             const encrypted = new Uint8Array(bytes, nonceSize);
             const pcm = await crypto.subtle.decrypt({ name: "AES-GCM", iv: nonce }, stream.key, encrypted);
-            if (current === stream && pcm.byteLength % 4 === 0) schedule(stream, pcm);
+            if (current === stream && stream.socket === socket && pcm.byteLength % 4 === 0) schedule(stream, pcm);
         }
     } catch {
         end(stream, "Couldn’t read the audio. Ask your host for a new link.");
@@ -89,11 +116,7 @@ async function decode(stream) {
 function schedule(stream, pcm) {
     const { context, nodes } = stream;
     const time = context.currentTime;
-    if (stream.next > time + 0.65) {
-        for (const node of nodes) node.stop();
-        nodes.clear();
-        stream.next = 0;
-    }
+    if (stream.next > time + 0.65) resetPlayback(stream);
     if (stream.next < time + 0.025) stream.next = time + 0.15;
 
     const frames = pcm.byteLength / 4;
@@ -118,6 +141,12 @@ function schedule(stream, pcm) {
         stream.playing = true;
         status.textContent = "Listening live.";
     }
+}
+
+function resetPlayback(stream) {
+    for (const node of stream.nodes) node.stop();
+    stream.nodes.clear();
+    stream.next = 0;
 }
 
 function end(stream, message) {

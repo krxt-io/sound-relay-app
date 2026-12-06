@@ -17,6 +17,7 @@ namespace SoundRelay;
 internal sealed class InternetStream : IAsyncDisposable
 {
     private static readonly byte[] Ready = "ready"u8.ToArray();
+    private static readonly byte[] Ended = "ended"u8.ToArray();
     internal const int NonceSize = 12;
     internal const int TagSize = 16;
     private const int MaxListeners = 8;
@@ -52,7 +53,11 @@ internal sealed class InternetStream : IAsyncDisposable
         });
 
         app = builder.Build();
-        app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(15) });
+        app.UseWebSockets(new WebSocketOptions
+        {
+            KeepAliveInterval = TimeSpan.FromSeconds(15),
+            KeepAliveTimeout = TimeSpan.FromSeconds(30)
+        });
         app.Use(async (context, next) =>
         {
             var headers = context.Response.Headers;
@@ -156,10 +161,14 @@ internal sealed class InternetStream : IAsyncDisposable
                 FullMode = BoundedChannelFullMode.DropOldest,
                 SingleReader = true
             });
-            await socket.SendAsync(Ready.AsMemory(), WebSocketMessageType.Text, true, lifetime.Token);
-            listeners.TryAdd(queue, 0);
+            lock (encryption)
+            {
+                if (disposed) return;
+                listeners.TryAdd(queue, 0);
+            }
             try
             {
+                await socket.SendAsync(Ready.AsMemory(), WebSocketMessageType.Text, true, lifetime.Token);
                 var send = SendAudio(socket, queue.Reader, lifetime.Token);
                 // Listeners only receive audio. An incoming message or close ends this connection.
                 var receive = socket.ReceiveAsync(new byte[1].AsMemory(), lifetime.Token).AsTask();
@@ -199,7 +208,14 @@ internal sealed class InternetStream : IAsyncDisposable
     private static async Task SendAudio(WebSocket socket, ChannelReader<byte[]> queue, CancellationToken cancellationToken)
     {
         await foreach (var packet in queue.ReadAllAsync(cancellationToken))
+        {
+            if (ReferenceEquals(packet, Ended))
+            {
+                await socket.SendAsync(Ended.AsMemory(), WebSocketMessageType.Text, true, cancellationToken);
+                return;
+            }
             await socket.SendAsync(packet.AsMemory(), WebSocketMessageType.Binary, true, cancellationToken);
+        }
     }
 
     public async ValueTask DisposeAsync()
@@ -213,6 +229,13 @@ internal sealed class InternetStream : IAsyncDisposable
             CryptographicOperations.ZeroMemory(proof);
         }
 
+        foreach (var listener in listeners.Keys)
+        {
+            listener.Writer.TryWrite(Ended);
+            listener.Writer.TryComplete();
+        }
+        // Give active listeners a chance to distinguish a stop from a network interruption.
+        for (int i = 0; i < 25 && !listeners.IsEmpty; i++) await Task.Delay(20);
         await ending.CancelAsync();
         try
         {

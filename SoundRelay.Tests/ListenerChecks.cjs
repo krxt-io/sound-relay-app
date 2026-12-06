@@ -38,6 +38,13 @@ async function main() {
         const isolated = await browser.newContext();
         await isolated.addInitScript(() => {
             const original = AudioBufferSourceNode.prototype.start;
+            window.WebSocket = new Proxy(window.WebSocket, {
+                construct(target, args) {
+                    const socket = Reflect.construct(target, args);
+                    window.lastListenerSocket = socket;
+                    return socket;
+                }
+            });
             window.stereoHits = 0;
             AudioBufferSourceNode.prototype.start = function (...args) {
                 function hasTone(data, frequency) {
@@ -87,6 +94,15 @@ async function main() {
         assert.ok(await second.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
             "The listener UI should fit a phone-width viewport.");
         console.log("PASS Two browser listeners schedule the expected left and right audio from the actual listener page");
+        const before = await first.evaluate(() => {
+            window.lastListenerSocket.close(4000, "Test connection interruption");
+            return window.stereoHits;
+        });
+        await first.getByText("Connection interrupted. Reconnecting…").waitFor({ timeout: 5000 });
+        await first.getByText("Listening live.").waitFor({ timeout: 14000 });
+        await first.waitForFunction(count => window.stereoHits >= count + 4, before, { timeout: 8000 });
+        assert.equal(first.url(), invite.href, "Reconnect must preserve the original listening link.");
+        console.log("PASS The same listening link automatically reconnects and resumes stereo audio");
         console.log("BROWSER READY");
         await Promise.all(valid.map(listener => listener.getByText("Sharing ended.").waitFor({ timeout: 20000 })));
         console.log("PASS Ending the share disconnects both browser listeners");
