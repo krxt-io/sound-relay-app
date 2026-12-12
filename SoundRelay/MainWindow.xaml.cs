@@ -1,6 +1,8 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Net.Security;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
@@ -15,26 +17,33 @@ public partial class MainWindow : Window
     private static readonly Brush ErrorBrush = MakeBrush(171, 76, 41);
     private static readonly Brush IdleBrush = MakeBrush(135, 151, 142);
     private readonly IAudioSystem audio;
+    private readonly Action<Uri> openTab;
+    private readonly RemoteCertificateValidationCallback? relayCertificateValidation;
     private readonly DispatcherTimer refreshTimer;
     private readonly HashSet<string> selected = [];
     private AudioSnapshot? snapshot;
     private AudioDevice? pinnedSource;
     private IDisposable? session;
     private CancellationTokenSource? openingOnline;
-    private bool busy, closing;
+    private bool busy, closing, waitingForTab;
     private int generation;
     private string? detail, startupInterruption;
 
     private AudioDevice? CurrentSource => pinnedSource is null
         ? snapshot?.DefaultOutput
         : snapshot?.Devices.FirstOrDefault(device => device.Id == pinnedSource.Id);
+    private bool UsesBrowserTab => InternetMode.IsChecked == true && BrowserMode.IsChecked == true;
 
     public MainWindow() : this(new WindowsAudioSystem()) { }
 
-    internal MainWindow(IAudioSystem audio)
+    internal MainWindow(IAudioSystem audio, Action<Uri>? openTab = null,
+        RemoteCertificateValidationCallback? relayCertificateValidation = null)
     {
         this.audio = audio;
+        this.openTab = openTab ?? TabCapture.OpenInBrowser;
+        this.relayCertificateValidation = relayCertificateValidation;
         InitializeComponent();
+        ListeningPassword.Password = RandomNumberGenerator.GetHexString(16);
         refreshTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
         refreshTimer.Tick += (_, _) => RefreshDevices();
         Loaded += (_, _) =>
@@ -66,7 +75,7 @@ public partial class MainWindow : Window
                 RefreshSourceChoices();
                 OutputList.ItemsSource = null;
                 EmptyCard.Visibility = Visibility.Collapsed;
-                detail = "Couldn’t read your playback devices. Open Windows Sound or try Refresh.";
+                if (!UsesBrowserTab) detail = "Couldn’t read your playback devices. Open Windows Sound or try Refresh.";
                 UpdateControls();
             }
             return;
@@ -81,7 +90,7 @@ public partial class MainWindow : Window
         {
             RefreshSourceChoices();
             bool lostOutput = RefreshOutputChoices();
-            if (session is not null && !busy &&
+            if (session is not null and not OnlineShare { UsesBrowserTab: true } && !busy &&
                 (previousSource?.Id != CurrentSource?.Id || (session is not OnlineShare && lostOutput)))
             {
                 await StopSharing("A playback device changed. Check your selections and start again.");
@@ -165,24 +174,37 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (snapshot is null || CurrentSource is not AudioDevice source) return;
         bool online = InternetMode.IsChecked == true;
-        var outputs = online ? [] : snapshot.Devices.Where(device => selected.Contains(device.Id) && device.Id != source.Id).ToArray();
+        bool tab = UsesBrowserTab;
+        var source = CurrentSource;
+        if (!tab && source is null) return;
+        string password = online ? ListeningPassword.Password : "";
+        var quality = (AudioQuality)Math.Max(0, AudioQualityPicker.SelectedIndex);
+        if (online && !InternetStream.IsValidPassword(password)) return;
+        var outputs = online ? [] : snapshot!.Devices.Where(device => selected.Contains(device.Id) && device.Id != source!.Id).ToArray();
         if (!online && outputs.Length == 0) return;
 
         detail = null;
         startupInterruption = null;
         busy = true;
+        waitingForTab = tab;
         int attempt = ++generation;
         using var opening = online ? new CancellationTokenSource() : null;
         openingOnline = opening;
         UpdateControls();
         void Interrupted(string message) => Dispatcher.BeginInvoke(() => AudioInterrupted(attempt, message));
+        void TabSelected() => Dispatcher.BeginInvoke(() =>
+        {
+            if (attempt != generation) return;
+            waitingForTab = false;
+            UpdateControls();
+        });
         try
         {
             session = online
-                ? await Task.Run(() => OnlineShare.StartAsync(audio, source, Interrupted, opening!.Token))
-                : await Task.Run(() => audio.Start(source, outputs, Interrupted));
+                ? await Task.Run(() => OnlineShare.StartAsync(audio, tab ? null : source, password, quality, Interrupted,
+                    openTab, TabSelected, opening!.Token, relayCertificateValidation))
+                : await Task.Run(() => audio.Start(source!, outputs, Interrupted));
         }
         catch (OperationCanceledException) when (opening?.IsCancellationRequested == true) { }
         catch (Exception ex)
@@ -193,16 +215,18 @@ public partial class MainWindow : Window
         finally
         {
             openingOnline = null;
+            waitingForTab = false;
         }
 
         if (session is null)
         {
+            detail ??= startupInterruption;
             FinishTransition();
             return;
         }
 
         string? failure = startupInterruption;
-        if (CurrentSource?.Id != source.Id || outputs.Any(output => !selected.Contains(output.Id)))
+        if (!tab && (CurrentSource?.Id != source!.Id || outputs.Any(output => !selected.Contains(output.Id))))
             failure ??= "A playback device changed. Check your selections and start again.";
         if (failure is not null || opening?.IsCancellationRequested == true)
             await StopSharing(failure);
@@ -216,6 +240,7 @@ public partial class MainWindow : Window
         if (busy)
         {
             startupInterruption = message;
+            openingOnline?.Cancel();
             return;
         }
         if (session is not null) await StopSharing(message);
@@ -241,6 +266,7 @@ public partial class MainWindow : Window
         finally
         {
             session = null;
+            if (running is OnlineShare) ListeningPassword.Password = RandomNumberGenerator.GetHexString(16);
             FinishTransition();
         }
     }
@@ -260,19 +286,29 @@ public partial class MainWindow : Window
     {
         bool sharing = session is not null;
         bool onlineMode = InternetMode.IsChecked == true;
+        bool tab = UsesBrowserTab;
+        bool validPassword = InternetStream.IsValidPassword(ListeningPassword.Password);
+        bool canStart = (tab || CurrentSource is not null) && (onlineMode ? validPassword : selected.Count > 0);
         var onlineShare = session as OnlineShare;
         var source = CurrentSource;
         ShareModes.IsEnabled = !busy && !sharing;
+        OnlineSources.Visibility = onlineMode ? Visibility.Visible : Visibility.Collapsed;
+        OnlineSources.IsEnabled = !busy && !sharing;
+        PlaybackSourceCard.Visibility = tab ? Visibility.Collapsed : Visibility.Visible;
         InternetPanel.Visibility = onlineMode ? Visibility.Visible : Visibility.Collapsed;
         LocalOutputsPanel.Visibility = onlineMode ? Visibility.Collapsed : Visibility.Visible;
         SourcePicker.IsEnabled = !busy && !sharing && snapshot?.Devices.Count > 0;
         OutputList.IsEnabled = !busy && !sharing;
         RefreshButton.IsEnabled = !busy;
+        ListeningPassword.IsEnabled = !busy && !sharing;
+        AudioQualityPicker.IsEnabled = !busy && !sharing;
+        CopyListeningPassword.IsEnabled = validPassword && !busy;
+        PasswordHint.Text = validPassword ? "Send the password separately from the link." : "Use 12 to 128 characters.";
         ShareButton.IsEnabled = openingOnline is { IsCancellationRequested: false } ||
-            (!busy && (sharing || (source is not null && (onlineMode || selected.Count > 0))));
+            (!busy && (sharing || canStart));
         ShareButton.Content = openingOnline is not null ? "_Cancel" : sharing ? "_Stop sharing"
             : onlineMode ? "_Start online sharing" : "_Start sharing";
-        SourceHint.Text = source is null
+        SourceHint.Text = tab ? "Choose a tab in Chrome or Edge. Leave the host controls open and copy the link here." : source is null
             ? pinnedSource is null ? "Connect a playback device or choose a source." : "Reconnect this device or choose another source."
             : source.Id != snapshot?.DefaultOutput?.Id
                 ? "Send your browser or player to this device in Windows Sound → Volume mixer."
@@ -281,8 +317,9 @@ public partial class MainWindow : Window
             ? "Stop sharing to change the source or outputs."
             : "Select the devices you want to listen on.";
         InternetHint.Text = onlineShare is null
-            ? "Start sharing to create a link someone can open in their browser."
-            : "Send this link only to people you want to listen. It expires when you stop sharing.";
+            ? "Start sharing to generate your link."
+            : onlineShare.UsesBackup ? "Backup link via localhost.run. It expires when you stop sharing."
+            : "The link expires when you stop sharing.";
         ListeningLinkPanel.Visibility = onlineShare is not null && !busy ? Visibility.Visible : Visibility.Collapsed;
         string link = onlineShare?.Link.AbsoluteUri ?? "";
         if (ListeningLink.Text != link)
@@ -291,13 +328,14 @@ public partial class MainWindow : Window
             CopyListeningLink.Content = "Copy link";
         }
         StateDot.Fill = detail is not null ? ErrorBrush
-            : sharing || (source is not null && (onlineMode || selected.Count > 0)) ? ReadyBrush : IdleBrush;
+            : sharing || canStart ? ReadyBrush : IdleBrush;
         int listeners = onlineShare?.ListenerCount ?? 0;
-        string state = busy ? (sharing ? "Stopping…" : onlineMode ? "Creating the link…" : "Starting…")
+        string state = busy ? (sharing ? "Stopping…" : waitingForTab ? "Choose a tab in your browser" : onlineMode ? "Creating the link…" : "Starting…")
             : detail is not null ? onlineMode ? "Check online sharing" : "Check audio devices"
             : onlineShare is not null ? listeners == 0 ? "Waiting for a listener" : $"{listeners} {(listeners == 1 ? "listener" : "listeners")} connected"
             : sharing ? $"Sharing to {selected.Count + 1} devices"
-            : source is null ? pinnedSource is null ? "Waiting for Windows audio" : "Source disconnected"
+            : source is null && !tab ? pinnedSource is null ? "Waiting for Windows audio" : "Source disconnected"
+            : onlineMode && !validPassword ? "Set a listening password"
             : onlineMode ? "Ready to share online"
             : selected.Count == 0 ? "Choose an output"
             : selected.Count == 1 ? "1 additional output selected"
@@ -319,6 +357,27 @@ public partial class MainWindow : Window
         {
             ListeningLink.Focus();
             ListeningLink.SelectAll();
+        }
+    }
+
+    private void ChangePassword(object sender, RoutedEventArgs e)
+    {
+        if (!IsLoaded) return;
+        CopyListeningPassword.Content = "Copy password";
+        UpdateControls();
+    }
+
+    private void CopyPassword(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Clipboard.SetText(ListeningPassword.Password);
+            CopyListeningPassword.Content = "Copied";
+        }
+        catch (ExternalException)
+        {
+            detail = "Couldn’t copy the password. Try Copy password again.";
+            UpdateControls();
         }
     }
 

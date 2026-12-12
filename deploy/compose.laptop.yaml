@@ -1,0 +1,6 @@
+services:
+  proxy:
+    environment:
+      SOUND_RELAY_DOMAIN: ":80"
+    ports: !override
+      - "127.0.0.1:43881:80"

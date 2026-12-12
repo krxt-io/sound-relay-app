@@ -1,0 +1,9 @@
+**
+!SoundRelay.Server/
+!SoundRelay.Server/*.cs
+!SoundRelay.Server/*.csproj
+!SoundRelay/
+!SoundRelay/Listener/
+!SoundRelay/Listener/**
+!Branding/
+!Branding/Sound-Relay-Icon.svg

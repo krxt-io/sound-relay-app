@@ -3,17 +3,6 @@ using NAudio.Wave;
 
 namespace SoundRelay;
 
-internal sealed record AudioDevice(string Id, string Name);
-internal sealed record AudioSnapshot(AudioDevice? DefaultOutput, IReadOnlyList<AudioDevice> Devices);
-internal delegate void AudioSamples(ReadOnlySpan<byte> samples);
-
-internal interface IAudioSystem
-{
-    AudioSnapshot Discover();
-    IDisposable Start(AudioDevice source, AudioDevice[] outputs, Action<string> interrupted);
-    IDisposable Capture(AudioDevice source, AudioSamples samples, Action<string> interrupted);
-}
-
 internal sealed class WindowsAudioSystem : IAudioSystem
 {
     public AudioSnapshot Discover()

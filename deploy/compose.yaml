@@ -1,0 +1,56 @@
+name: sound-relay
+
+services:
+  relay:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: sound-relay-server:${SOUND_RELAY_IMAGE_TAG:-1.4.5}
+    environment:
+      SOUND_RELAY_HOSTED_TOKEN: ${SOUND_RELAY_HOSTED_TOKEN:?Set a random 64-character publishing token}
+      SOUND_RELAY_MAX_ROOMS: ${SOUND_RELAY_MAX_ROOMS:-32}
+      SOUND_RELAY_MAX_LISTENERS: ${SOUND_RELAY_MAX_LISTENERS:-256}
+      SOUND_RELAY_MAX_LISTENERS_PER_ROOM: ${SOUND_RELAY_MAX_LISTENERS_PER_ROOM:-8}
+    expose:
+      - "8080"
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    restart: unless-stopped
+    stop_grace_period: 15s
+    logging:
+      options:
+        max-size: "5m"
+        max-file: "3"
+
+  proxy:
+    image: caddy:2-alpine
+    ulimits:
+      nofile:
+        soft: 20000
+        hard: 20000
+    environment:
+      SOUND_RELAY_DOMAIN: ${SOUND_RELAY_DOMAIN:?Set the public hostname for TLS}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - proxy-data:/data
+      - proxy-config:/config
+    depends_on:
+      relay:
+        condition: service_healthy
+    restart: unless-stopped
+    logging:
+      options:
+        max-size: "5m"
+        max-file: "3"
+
+volumes:
+  proxy-data:
+  proxy-config:

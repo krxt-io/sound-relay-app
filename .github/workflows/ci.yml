@@ -20,3 +20,13 @@ jobs:
       - name: Build, audit and test
         shell: pwsh
         run: ./eng/Check.ps1
+      - name: Test browser playback and the hosted relay
+        shell: pwsh
+        run: |
+          npm --prefix SoundRelay.Tests install --no-save --no-package-lock --ignore-scripts playwright-core@1.65.2
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node SoundRelay.Tests/PlaybackChecks.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:SOUND_RELAY_TEST_RELAY_DLL = (Resolve-Path SoundRelay.Server/bin/Release/net10.0/SoundRelay.Server.dll).Path
+          dotnet run --project SoundRelay.Tests -c Release --no-build -- --hosted
+          exit $LASTEXITCODE

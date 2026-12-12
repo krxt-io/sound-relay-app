@@ -10,6 +10,7 @@ internal static class Program
         if (args.Contains("--ci"))
         {
             BufferChecks.Run();
+            AudioQualityChecks.RunAsync().GetAwaiter().GetResult();
             InternetChecks.ProtocolAsync(checkDesktop: false).GetAwaiter().GetResult();
             return 0;
         }
@@ -33,6 +34,12 @@ internal static class Program
                     await InternetChecks.BrowserAsync();
                 else if (args.Contains("--internet-public"))
                     await InternetChecks.PublicAsync();
+                else if (args.Contains("--internet-tab"))
+                    await TabChecks.PublicAsync();
+                else if (args.Contains("--hosted"))
+                    await HostedChecks.RunAsync(args.Contains("--soak"), args.Contains("--tab"));
+                else if (args.Contains("--hosted-proxy"))
+                    await HostedChecks.ProxyAsync();
                 else if (Array.Find(args, arg => arg.StartsWith("--preview-online=", StringComparison.Ordinal)) is { } onlinePreview)
                     InternetChecks.SavePreview(Path.GetFullPath(onlinePreview[17..]));
                 else

@@ -11,11 +11,38 @@
 </head>
 <body>
     <main aria-labelledby="title">
-        <header><img src="/icon.svg" width="36" height="36" alt="">Sound Relay</header>
-        <h1 id="title">Listen live</h1>
-        <p class="intro">Hear the audio shared by your host.</p>
-        <button id="listen" type="button" disabled>Start listening</button>
-        <p id="status" role="status" aria-live="polite">Checking your listening link…</p>
+        <header class="card-header">
+            <div class="brand"><img src="/icon.svg" width="35" height="35" alt="">Sound Relay</div>
+            <h1 id="title">Listen live</h1>
+            <p>Enter the password from your host to listen.</p>
+        </header>
+        <div class="card-body">
+            <form id="join">
+                <div id="credentials">
+                    <label for="password">Listening password</label>
+                    <input id="password" type="password" maxlength="128" required autocomplete="off" spellcheck="false" disabled>
+                </div>
+                <button id="listen" type="submit" disabled>Start listening</button>
+            </form>
+            <p id="status" role="status" aria-live="polite">Checking your listening link…</p>
+            <section id="playback-controls" aria-label="Playback controls" hidden>
+                <div class="volume-row">
+                    <div>
+                        <label for="volume">Volume <output id="volume-value" for="volume">100%</output></label>
+                        <input id="volume" type="range" min="0" max="100" value="100">
+                    </div>
+                    <button id="mute" type="button" aria-pressed="false">Mute</button>
+                </div>
+                <details id="connection-details">
+                    <summary>Connection details</summary>
+                    <dl>
+                        <dt>Audio format</dt><dd id="audio-format"></dd>
+                        <dt>Time to first audio</dt><dd id="first-audio"></dd>
+                        <dt>Last recovery</dt><dd id="last-recovery"></dd>
+                    </dl>
+                </details>
+            </section>
+        </div>
     </main>
 </body>
 </html>

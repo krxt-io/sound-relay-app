@@ -47,6 +47,21 @@ try {
     if (!(Find-ByName 'Private listening link') -or !(Find-ByName 'Start online sharing')) {
         throw 'The published app did not open the online sharing pane.'
     }
+    foreach ($label in @('Playback device', 'Browser tab', 'Audio quality', 'Listening password', 'Copy password')) {
+        if (!(Find-ByName $label)) { throw "The packaged online pane is missing $label." }
+    }
+    $qualityId = [System.Windows.Automation.PropertyCondition]::new(
+        [System.Windows.Automation.AutomationElement]::AutomationIdProperty, 'AudioQualityPicker')
+    $qualityControl = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $qualityId)
+    $quality = $qualityControl.GetCurrentPattern([System.Windows.Automation.SelectionPattern]::Pattern)
+    if ($quality.Current.GetSelection()[0].Current.Name -ne 'Automatic') {
+        throw 'The packaged app should start with Automatic quality selected.'
+    }
+    $tab = (Find-ByName 'Browser tab').GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern)
+    $tab.Select()
+    if ((Find-ByName 'Playback source') -and !(Find-ByName 'Playback source').Current.IsOffscreen) {
+        throw 'The packaged tab mode must hide the Windows playback source.'
+    }
     $close = $window.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern)
     $close.Close()
     if (!$app.WaitForExit(10000) -or $app.ExitCode -ne 0) { throw 'Sound Relay did not close normally.' }

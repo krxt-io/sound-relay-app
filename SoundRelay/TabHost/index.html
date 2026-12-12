@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="referrer" content="no-referrer">
+    <title>Sound Relay · Host controls</title>
+    <link rel="icon" href="/icon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/listener.css">
+    <script src="/capture.js" defer></script>
+</head>
+<body>
+    <main aria-labelledby="title">
+        <header class="card-header">
+            <div class="brand"><img src="/icon.svg" width="35" height="35" alt="">Sound Relay</div>
+            <h1 id="title">Share tab audio</h1>
+            <p>This page controls capture on your computer.</p>
+        </header>
+        <div class="card-body">
+            <p>Choose a tab and include its audio. Leave this tab open in the background and copy the listening link from the Sound Relay app.</p>
+            <button id="capture" type="button" disabled>Choose tab</button>
+            <p id="status" role="status">Checking browser support…</p>
+        </div>
+    </main>
+</body>
+</html>

@@ -4,6 +4,8 @@ publish/
 .vs/
 artifacts/
 artifacts-staging/
+artifacts-staging-relay/
 node_modules/
 .env
+.env.laptop
 *.user
