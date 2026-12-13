@@ -1,28 +1,38 @@
-<h1><img src="Branding/Sound-Relay-Icon.svg" alt="" width="38" height="38"> Sound Relay</h1>
+# Sound Relay
 
-Share your Windows PC audio with a remote listener in their browser, or play it through several connected devices at once.
+Play your Windows PC audio through several connected devices, or share it privately with people listening in their browser.
 
-[Download for Windows](https://github.com/krxt-io/sound-relay-app/releases/latest) · [Contributing](CONTRIBUTING.md) · [Report a security issue](SECURITY.md)
+[Download for Windows](https://github.com/krxt-io/sound-relay-app/releases/latest) · [Quick start](#quick-start) · [Troubleshooting](docs/troubleshooting.md) · [Changelog](CHANGELOG.md)
 
-![Sound Relay on Windows, with Share online selected and the default playback device chosen](docs/sound-relay-windows.png)
+![Sound Relay on Windows with Browser tab selected, showing audio quality and listening password controls](docs/sound-relay-windows.png)
 
-## Get started
+## Quick start
 
-Download the Windows x64 ZIP from [Releases](https://github.com/krxt-io/sound-relay-app/releases/latest), extract the whole archive, and open `SoundRelay.exe`. The ZIP includes the .NET runtime and the connection helper. Sound Relay is built for 64-bit Windows 11.
+The [Linux x64 desktop app](docs/linux.md) shares browser-tab or system audio online and plays audio on multiple local outputs.
 
-### Share online
+On **64-bit Windows 11**, [download the Windows ZIP](https://github.com/krxt-io/sound-relay-app/releases/latest), extract the whole archive, and open `SoundRelay.exe`. The ZIP includes the .NET runtime and connection helper. Keep the helper alongside the app.
 
-1. Select **Share online** and choose an **Audio source**. **Windows default** uses your current default playback device.
-2. Click **Start online sharing**, then **Copy link**. Send the full link privately to the listener.
-3. They open it in a current browser and click **Start listening**. Click **Stop sharing** to expire the link and disconnect listeners.
+- **On this PC.** Pair your Bluetooth devices or plug in your wired headphones. Choose an audio source and at least one additional Windows playback output, then select **Start sharing**. [See the device picker](docs/sound-relay-local.png)
+- **Share online.** Choose **Playback device** for all audio on one output or **Browser tab** for one Chrome or Edge tab. Start sharing. In tab mode, select the tab, include its audio, and leave the Sound Relay capture page open.
+- **Invite someone.** Send the listening link and password separately. The listener opens the link in a current browser and enters the password. The browser player has its own volume and mute controls. Stopping the share or closing the captured tab ends playback for everyone.
 
-Sound Relay shares everything playing on the selected output, including alerts. Anyone with the full link can listen while the share is active. After losing a connection, the listener retries the same link for up to two minutes and resumes live audio when the connection returns. Temporary links use [Cloudflare Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) and require the host PC to stay online. If the tunnel itself ends, start a new share and send the new link. Allow about 1.54 Mbps of upload per listener before network overhead.
+## Install, update, and remove
 
-### Share on this PC
+The Windows ZIP is portable. To update, close Sound Relay, extract the new ZIP into a new folder, and launch the new executable. Update any shortcuts you created. To remove it, close Sound Relay and delete the extracted folder and any shortcuts you created.
 
-Pair Bluetooth devices in Windows or plug in your wired headphones. Select **On this PC**, choose the source and your additional outputs, then start sharing. Each destination needs its own active Windows playback entry. The built-in headphone jack may appear under **Speakers**, and Bluetooth devices may play with different delays.
+Release downloads include a SHA-256 checksum. Run `Get-FileHash -Algorithm SHA256 -LiteralPath .\YourDownloadedFile.zip` and compare the result with the checksum file for that exact ZIP.
 
-When sharing from a non-default output, route your player to it in **Windows Sound → Volume mixer**.
+## Sharing options
+
+- **Local playback.** Each listening device needs a separate active entry in Windows Sound. A built-in headphone jack may appear as **Speakers**. Wired and Bluetooth outputs can have different delays.
+- **Temporary online links.** Sound Relay tries Cloudflare Quick Tunnels, then localhost.run if Windows OpenSSH is available. Direct shares allow up to eight listeners. Keep the host PC online. If the tunnel ends, start a new share and send the new link and password. [Cloudflare Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) · [localhost.run documentation](https://localhost.run/docs)
+- **Hosted relay.** Run a relay behind a stable HTTPS address to support more rooms or a larger broadcast. Hosted browser playback requires Opus support through WebCodecs and AudioWorklet. [Relay setup and capacity](docs/relay-setup.md)
+
+**Automatic** audio quality targets 160 kbps stereo Opus on the main route and 96 kbps on the backup. **Music** targets 192 kbps. **Low bandwidth** targets 80 kbps. Actual traffic varies with the audio and includes encryption and network overhead. **Connection details** in the browser shows the format, time to first audio, and last recovery time.
+
+## How it works
+
+Sound Relay uses Windows audio loopback to capture a playback device. For tab sharing, Chrome or Edge sends the selected tab’s audio to the desktop app over a local connection. Local outputs use individual buffers to compensate for clock drift. Online audio is encrypted with AES-GCM. A password and per-session salt derive separate values for audio encryption and listener authentication. Compatible browsers receive a shared stereo Opus encode and use an AudioWorklet to smooth playback. Direct shares also support stereo PCM or μ-law for browser compatibility. [Windows audio loopback](https://learn.microsoft.com/en-us/windows/win32/coreaudio/loopback-recording)
 
 ## Build and test
 
@@ -33,8 +43,6 @@ dotnet build SoundRelay.slnx -c Release
 dotnet run --project SoundRelay -c Release
 ```
 
-See [Contributing](CONTRIBUTING.md) for CI, browser and hardware tests, and release packaging.
+[Your first contribution](docs/first-contribution.md) · [Development and tests](CONTRIBUTING.md) · [Support](SUPPORT.md) · [Report a security issue](SECURITY.md)
 
-## How it works
-
-The WPF app captures the selected Windows playback mix using [WASAPI loopback](https://learn.microsoft.com/en-us/windows/win32/coreaudio/loopback-recording). Local outputs each have a buffer that compensates for device clock drift. Online sharing converts stereo audio to 16-bit PCM, encrypts packets with AES-GCM, and serves authorized listeners over WebSockets. The browser decrypts and schedules playback with Web Audio.
+Sound Relay is available under the [MIT license](LICENSE). Bundled dependencies retain their own notices.
