@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>SoundRelay</AssemblyName>
+    <PackageId>SoundRelay.Desktop</PackageId>
+    <Version>1.4.6</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.1" />
+    <PackageReference Include="Concentus" Version="2.2.3" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Compile Include="../SoundRelay/AudioContracts.cs;../SoundRelay/AudioQuality.cs;../SoundRelay/ConnectionDiagnostics.cs;../SoundRelay/HostedUplink.cs;../SoundRelay/InternetStream.cs;../SoundRelay/OnlineShare.cs;../SoundRelay/TabCapture.cs" LinkBase="Sharing" />
+    <EmbeddedResource Include="../SoundRelay/Listener/*" LogicalName="SoundRelay.Listener.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../SoundRelay/TabHost/*" LogicalName="SoundRelay.TabHost.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../Branding/Sound-Relay-Icon.svg" LogicalName="SoundRelay.Listener.icon.svg" />
+    <AvaloniaResource Include="../Branding/Sound-Relay-Icon.png" Link="Assets/Sound-Relay-Icon.png" />
+  </ItemGroup>
+</Project>

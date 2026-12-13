@@ -2,4 +2,5 @@
   <Project Path="SoundRelay.Tests/SoundRelay.Tests.csproj" />
   <Project Path="SoundRelay/SoundRelay.csproj" />
   <Project Path="SoundRelay.Server/SoundRelay.Server.csproj" />
+  <Project Path="SoundRelay.Desktop/SoundRelay.Desktop.csproj" />
 </Solution>

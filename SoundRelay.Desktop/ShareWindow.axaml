@@ -1,0 +1,77 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="SoundRelay.Desktop.ShareWindow"
+        Title="Sound Relay" Width="620" Height="590" MinWidth="390" MinHeight="410"
+        Icon="avares://SoundRelay/Assets/Sound-Relay-Icon.png"
+        WindowStartupLocation="CenterScreen">
+  <Grid RowDefinitions="*,Auto">
+    <ScrollViewer Grid.Row="0">
+      <StackPanel Margin="24" MaxWidth="620" Spacing="16">
+        <Grid ColumnDefinitions="*,Auto">
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <Image Width="32" Height="32" Source="avares://SoundRelay/Assets/Sound-Relay-Icon.png" />
+            <TextBlock VerticalAlignment="Center" FontSize="17" FontWeight="SemiBold" Text="Sound Relay" />
+          </StackPanel>
+          <ComboBox x:Name="Mode" Grid.Column="1" AutomationProperties.Name="Sharing mode" SelectedIndex="0">
+            <ComboBoxItem Content="Browser tab" />
+            <ComboBoxItem Content="System audio online" />
+            <ComboBoxItem Content="On this PC" />
+          </ComboBox>
+        </Grid>
+        <StackPanel Spacing="4">
+          <TextBlock x:Name="Heading" FontSize="28" FontWeight="SemiBold" Text="Share browser tab audio" TextWrapping="Wrap" />
+          <TextBlock x:Name="Description" Classes="secondary" Text="Pick a tab in your browser and invite someone to listen online." />
+        </StackPanel>
+        <Border x:Name="DeviceCard" Classes="card" IsVisible="False">
+          <StackPanel Spacing="8">
+            <TextBlock Classes="label" Text="Playback source" />
+            <Grid ColumnDefinitions="*,Auto">
+              <ComboBox x:Name="Source" AutomationProperties.Name="Playback source" HorizontalAlignment="Stretch"
+                        SelectionChanged="SourceChanged" />
+              <Button x:Name="RefreshButton" Grid.Column="1" Margin="8,0,0,0" Click="Refresh" Content="Refresh" />
+            </Grid>
+            <StackPanel x:Name="OutputPicker" Spacing="6" IsVisible="False">
+              <TextBlock Classes="label" Margin="0,6,0,0" Text="Additional outputs" />
+              <ListBox x:Name="Outputs" AutomationProperties.Name="Additional outputs" SelectionMode="Multiple,Toggle" MaxHeight="150" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+        <Border x:Name="PasswordCard" Classes="card">
+          <StackPanel Spacing="8">
+            <TextBlock Classes="label" Text="Audio quality" />
+            <ComboBox x:Name="Quality" AutomationProperties.Name="Audio quality" SelectedIndex="0" HorizontalAlignment="Stretch">
+              <ComboBoxItem Content="Automatic" />
+              <ComboBoxItem Content="Music" />
+              <ComboBoxItem Content="Low bandwidth" />
+            </ComboBox>
+            <TextBlock Classes="label" Margin="0,8,0,0" Text="Listening password" />
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBox x:Name="Password" AutomationProperties.Name="Listening password" PasswordChar="●" MaxLength="128" />
+              <Button Grid.Column="1" Margin="8,0,0,0" Click="CopyPassword" Content="Copy password" HotKey="Ctrl+Shift+P" />
+            </Grid>
+          </StackPanel>
+        </Border>
+        <Border x:Name="LinkCard" Classes="card">
+          <StackPanel Spacing="8">
+            <TextBlock Classes="label" Text="Listening link" />
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBox x:Name="LinkBox" AutomationProperties.Name="Listening link" IsReadOnly="True"
+                       PlaceholderText="Start sharing to create a link" />
+              <Button x:Name="CopyLinkButton" Grid.Column="1" Margin="8,0,0,0" Click="CopyLink"
+                      Content="Copy link" IsEnabled="False" HotKey="Ctrl+Shift+L" />
+            </Grid>
+            <TextBlock Classes="secondary" Text="Send the password separately from the link." />
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+    <Border Grid.Row="1" Background="White" BorderBrush="#D8E3DA" BorderThickness="0,1,0,0" Padding="24,12">
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock x:Name="Status" Classes="secondary" Margin="0,0,12,0" VerticalAlignment="Center"
+                   AutomationProperties.LiveSetting="Polite" Text="Ready to share" />
+        <Button x:Name="ShareButton" Grid.Column="1" Classes="primary" VerticalAlignment="Center"
+                Content="Start sharing" Click="ToggleShare" />
+      </Grid>
+    </Border>
+  </Grid>
+</Window>
