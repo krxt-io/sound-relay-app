@@ -1,4 +1,4 @@
-name: Windows release
+name: Sound Relay release
 on:
   push:
     tags: ['v*']
@@ -25,6 +25,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'The release commit must be on main.' }
           ./eng/Check.ps1
           ./eng/Release.ps1 -Tag $env:GITHUB_REF_NAME
+      - name: Smoke-test the packaged Windows app
+        shell: pwsh
+        run: ./SoundRelay.Tests/Test-PublishedApp.ps1 -Executable ./artifacts-staging/SoundRelay.exe
       - name: Publish release
         shell: pwsh
         env:
