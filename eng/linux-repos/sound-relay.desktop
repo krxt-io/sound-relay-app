@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Sound Relay
+Comment=Share and route desktop audio
+Exec=sound-relay
+Icon=sound-relay
+Terminal=false
+Categories=AudioVideo;Audio;
