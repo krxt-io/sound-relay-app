@@ -1,0 +1,10 @@
+name: Setup help
+description: Ask for help installing Sound Relay or setting up audio sharing.
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: What are you trying to do?
+      description: Include the Sound Relay version and what you already tried. Remove private links and credentials.
+    validations:
+      required: true

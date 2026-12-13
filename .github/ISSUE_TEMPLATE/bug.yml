@@ -1,0 +1,37 @@
+name: Bug report
+description: Report a reproducible problem in Sound Relay.
+body:
+  - type: markdown
+    attributes:
+      value: Remove listening links, passwords, publishing tokens, and personal information from public reports.
+  - type: input
+    id: version
+    attributes:
+      label: Sound Relay and Windows versions
+      placeholder: Sound Relay 1.4.4 on Windows 11 24H2
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Sharing mode
+      options:
+        - On this PC
+        - Share online from a playback device
+        - Share online from a browser tab
+        - Browser listener
+        - Install or other
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Include expected and actual behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Audio devices, browser, or connection details
+      description: If applicable, include device models, browser version, and first-audio or recovery time.
