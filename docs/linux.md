@@ -4,19 +4,26 @@ Sound Relay for Linux x64 shares audio from a selected browser tab or playback s
 
 ## Open the app
 
-Run the downloaded Linux installer with `sh Sound-Relay-v1.4.6-Linux-x64-install.sh`. It verifies its embedded archive and installs the app for your current account. Launch it with `~/.local/bin/sound-relay`. You can also extract the portable archive and run `./SoundRelay` from that directory. Both include the .NET runtime.
+Download the [Linux release](https://github.com/krxt-io/sound-relay-app/releases/tag/linux-v1.4.6) and run its shell installer with `sh Sound-Relay-v1.4.6-Linux-x64-install.sh`. It verifies its embedded archive and installs the app for your current account. Launch it with `~/.local/bin/sound-relay`. You can also extract the portable archive and run `./SoundRelay` from that directory. Both include the .NET runtime.
 
 Browser sharing uses Chrome, Chromium, or Edge. System capture and local playback use `pactl`, `parec`, and `pacat` with PulseAudio or PipeWire's PulseAudio compatibility server. On Debian and Ubuntu these commands are provided by `pulseaudio-utils`.
 
 ## Download with a Linux package manager
 
-Run the release's `packages/setup.sh` once with sudo to add its signed repository. Then run the command for your distribution.
+Run this once to add the public signed repository.
+
+```sh
+curl -fsSLo sound-relay-repo.sh https://krxt-io.github.io/sound-relay-app/packages/setup.sh
+sudo sh sound-relay-repo.sh
+```
+
+Then run the command for your distribution.
 
 - Debian and Ubuntu — `apt download sound-relay`
 - Fedora — `dnf download sound_relay`
 - Arch Linux — `sudo pacman -Sw sound-relay`
 
-The packages are built for x86_64. The release origin must be reachable while downloading. For releases hosted on temporary tunnels, repeat repository setup if the address changes.
+The repositories serve x86_64 packages. If you configured an earlier temporary repository, rerun the setup to switch to the GitHub Pages address.
 
 For a temporary online link, [install cloudflared](https://developers.cloudflare.com/tunnel/downloads/) and make sure it is on your `PATH`. Sound Relay can also try its OpenSSH backup when the `ssh` client is installed. These temporary providers are free and can impose limits. You can also use a [hosted relay](relay-setup.md) by launching with `SOUND_RELAY_HOSTED_URL` and your private `SOUND_RELAY_HOSTED_TOKEN` set.
 

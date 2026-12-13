@@ -1,0 +1,82 @@
+name: Publish Linux package feeds
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Published Linux release version
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-package-feeds
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Prepare the signed package feeds
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LINUX_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          [[ "$LINUX_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          assets="$(mktemp -d)"
+          deb="sound-relay_${LINUX_VERSION}-1_amd64.deb"
+          rpm="sound_relay-${LINUX_VERSION}-1.x86_64.rpm"
+          arch="sound-relay-${LINUX_VERSION}-1-x86_64.pkg.tar.zst"
+          gh release download "linux-v$LINUX_VERSION" --repo "$GITHUB_REPOSITORY" --dir "$assets" \
+            --pattern 'Sound-Relay-Linux-repository-metadata.zip' --pattern 'Sound-Relay-Linux-native.sha256' \
+            --pattern "$deb" --pattern "$rpm" --pattern "$arch" --pattern "$arch.sig"
+          (cd "$assets" && sha256sum --check Sound-Relay-Linux-native.sha256)
+
+          mkdir -p site/packages
+          unzip -q "$assets/Sound-Relay-Linux-repository-metadata.zip" -d site/packages
+          install -D -m 644 "$assets/$deb" "site/packages/apt/pool/main/s/sound-relay/$deb"
+          install -D -m 644 "$assets/$rpm" "site/packages/fedora/x86_64/$rpm"
+          install -D -m 644 "$assets/$arch" "site/packages/arch/x86_64/$arch"
+          install -D -m 644 "$assets/$arch.sig" "site/packages/arch/x86_64/$arch.sig"
+
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          origin="https://$owner.github.io/${GITHUB_REPOSITORY#*/}"
+          key_hash="$(sha256sum site/packages/signing-key.asc | cut -d' ' -f1)"
+          fingerprint="$(tr -d '\r\n' < site/packages/signing-fingerprint.txt)"
+          [[ "$fingerprint" =~ ^[A-Fa-f0-9]{40}$ ]]
+          sed -e "s|@ORIGIN@|$origin|g" -e "s|@KEY_HASH@|$key_hash|g" -e "s|@KEY_FPR@|$fingerprint|g" \
+            eng/linux-repos/setup.sh > site/packages/setup.sh
+          sh -n site/packages/setup.sh
+          cat > site/index.html <<EOF
+          <!doctype html>
+          <html lang="en">
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1">
+          <title>Sound Relay downloads</title>
+          <h1>Sound Relay downloads</h1>
+          <p><a href="https://github.com/$GITHUB_REPOSITORY/releases">Windows, Linux, and relay releases</a></p>
+          <p><a href="packages/setup.sh">Set up the signed Linux package feeds</a></p>
+          </html>
+          EOF
+      - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
+        with:
+          path: site
+
+  deploy:
+    needs: prepare
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
+        id: deployment

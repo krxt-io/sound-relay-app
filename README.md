@@ -1,8 +1,8 @@
 # Sound Relay
 
-Play your Windows PC audio through several connected devices, or share it privately with people listening in their browser.
+Play audio through several connected devices, or share it privately with people listening in their browser. Sound Relay runs on Windows and Linux.
 
-[Download for Windows](https://github.com/krxt-io/sound-relay-app/releases/latest) · [Quick start](#quick-start) · [Troubleshooting](docs/troubleshooting.md) · [Changelog](CHANGELOG.md)
+[Windows and relay downloads](https://github.com/krxt-io/sound-relay-app/releases/latest) · [Linux downloads](https://github.com/krxt-io/sound-relay-app/releases/tag/linux-v1.4.6) · [Quick start](#quick-start) · [Troubleshooting](docs/troubleshooting.md) · [Changelog](CHANGELOG.md)
 
 ![Sound Relay on Windows with Browser tab selected, showing audio quality and listening password controls](docs/sound-relay-windows.png)
 
